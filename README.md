@@ -7,6 +7,7 @@
 - `reference/nova-prototype.html` — 見た目・武器・操作感を確認した1ファイルの試作(Three.js)。ブラウザで開けば遊べる
 - `docs/claude-code-prompt.md` — 本実装をClaude Codeに任せるための指示文
 - `docs/design.md` — 設計書(仕様の正)
+- `docs/improve-prompt.md` — テストプレイの感想をもとに改良するための指示文(次のセッション用)
 - `shared/` `server/` `client/` — 本実装(npm workspaces のモノレポ)
 
 ## 開発
