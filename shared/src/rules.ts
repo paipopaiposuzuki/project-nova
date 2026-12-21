@@ -15,11 +15,30 @@ export const ROUND_TIME = {
   /** 設置から爆発まで */
   detonate: 40,
   defuse: 7,
+  /** 設置にかかる時間(仕様になし。2026-12-21 決定) */
+  plant: 4,
+  /** ラウンドの結果を見せてから次へ進むまで(仕様になし) */
+  roundEnd: 5,
+  /** 試合の結果を見せてから次の試合を始めるまで(仕様になし) */
+  matchEnd: 10,
 } as const;
+
+/** 装置まわりの距離(m) */
+export const DEVICE = {
+  /** 解除できる距離 */
+  defuseRange: 1.6,
+  /** 落ちている装置を拾える距離(攻撃側が近づくと自動で拾う) */
+  pickupRange: 1.4,
+} as const;
+
+/** 落ちている武器を拾える距離(m)。持っていない枠の武器は近づくと自動で拾い、E で持ち替えて拾う */
+export const WEAPON_PICKUP_RANGE = 1.6;
 
 export const PLAYER = {
   maxHp: 100,
   maxArmor: 50,
+  /** アーマーが残っている間、受けたダメージのこの割合をアーマーが引き受ける(仕様になし。2026-12-21 決定) */
+  armorAbsorb: 0.5,
 } as const;
 
 export const ECONOMY = {
@@ -45,5 +64,12 @@ export const UTILITY = {
   flash: { fuse: 1, maxBlind: 2 },
 } as const;
 
-/** フェーズ2の仮ルール:倒されてから復活するまでの秒数(フェーズ3でラウンド制に置き換える) */
-export const RESPAWN_SEC = 3;
+/**
+ * 購入フェーズ中に動ける範囲(出現位置のまわり)。仕様になし。
+ * 購入もこの範囲の中で、購入フェーズの間だけできる。
+ */
+export const BUY_ZONES = {
+  attack: { minX: -10, maxX: 10, minZ: 21, maxZ: 29.6 },
+  defense: { minX: -10, maxX: 10, minZ: -29.6, maxZ: -24.5 },
+} as const;
+export type Zone = { minX: number; maxX: number; minZ: number; maxZ: number };

@@ -45,6 +45,21 @@
         <b id="room-id" data-testid="room-id"></b>
         <span id="pcw" hidden>(<b id="pc" data-testid="players">0</b>人 ・ 往復 <b id="rtt">-</b>ms)</span>
       </div>
+      <div class="pnl" id="rnd" hidden>
+        <div class="sc">
+          <span class="us">味方</span><b class="num" id="scU">0</b><i>:</i><b class="num" id="scE">0</b
+          ><span class="en">敵</span>
+        </div>
+        <div class="ph">
+          <span id="rndN">ラウンド 1</span> ・ <span id="phL">購入</span> <b class="num" id="phT">0:20</b>
+        </div>
+      </div>
+      <div id="act" hidden>
+        <small id="actL">設置中</small>
+        <div class="bar"><i id="actF"></i></div>
+      </div>
+      <div id="hint"></div>
+      <div id="rend" hidden><b id="rendT">ラウンド勝利</b><span id="rendS"></span></div>
       <div class="pnl" id="mm"><canvas id="mmc" width="360" height="360"></canvas></div>
       <dl class="pnl" id="stats">
         <dt>FPS</dt>
@@ -64,6 +79,7 @@
       <div id="nums"></div>
       <div id="banner"><b id="banT">撃破</b><span id="banS"></span></div>
       <div class="pnl" id="vit">
+        <div class="money" id="moneyRow" hidden><small>所持金</small> <b class="num" id="money">800</b></div>
         <div class="vrow">
           <b class="num" id="hpN">100</b>
           <div>
@@ -144,7 +160,9 @@
         <div class="bhead">
           <div>
             <h2>武器を選ぶ</h2>
-            <p>開発中なのでお金は減りません。選ぶとすぐ装備して戻ります。</p>
+            <p id="buyMsg">
+              購入フェーズ中、出現位置のまわりで買えます。所持金 <b class="num" id="buyMoney">0</b>
+            </p>
           </div>
           <button id="bclose">戻る(B)</button>
         </div>
@@ -152,6 +170,8 @@
         <div class="cards" id="cards2"></div>
         <div class="grp">メイン</div>
         <div class="cards" id="cards1"></div>
+        <div class="grp">アーマー</div>
+        <div class="cards" id="cards3"></div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

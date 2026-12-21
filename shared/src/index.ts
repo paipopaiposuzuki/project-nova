@@ -10,3 +10,5 @@ export * from './hitbox.ts';
 export * from './rng.ts';
 export * from './playersim.ts';
 export * from './shots.ts';
+export * from './match.ts';
+export * from './nav.ts';

@@ -11,9 +11,12 @@ import {
   INTERP_DELAY_MS,
   MOVE_DT,
   ROOM_NAME,
+  SHOP,
   equipWeapon,
+  stepOptionsFor,
   stepPlayer,
   type HitMsg,
+  type ShopItem,
   type KillMsg,
   type PlayerCommand,
   type PlayerSimState,
@@ -29,7 +32,8 @@ import {
   type RemoteState,
   type ValueFn,
 } from './others.ts';
-import { G, newSim, player, self } from './state.ts';
+import { G, newSim, player, self, world, type DeviceView, type DropView, type RoundView } from './state.ts';
+import { addDrop, clearDrops, removeDrop } from './props.ts';
 import { $ } from './util.ts';
 import { onHitConfirm, onKillMsg, presentLocalStep, presentRemoteShot, remoteShotCount } from './weapon.ts';
 
@@ -42,7 +46,19 @@ const SIM_FIELDS = [
 
 /** サーバーの PlayerState のクライアント側の写し */
 type ServerPlayer = PlayerSimState &
-  RemoteState & { seed: number; hp: number; armor: number; kills: number; yaw: number; pitch: number };
+  RemoteState & {
+    seed: number;
+    hp: number;
+    armor: number;
+    kills: number;
+    yaw: number;
+    pitch: number;
+    money: number;
+    hasDevice: boolean;
+    act: number;
+    actKind: number;
+    group: number;
+  };
 
 export function serverUrl(): string {
   const env = import.meta.env.VITE_SERVER_URL as string | undefined;
@@ -70,10 +86,13 @@ function buildCommand(): PlayerCommand {
     reload: G.pend.reload,
     scope: G.pend.scope,
     slot: G.pend.slot,
+    use: !!k.KeyF,
+    drop: G.pend.drop,
+    pickup: G.pend.pickup,
     yaw: wrapAngle(player.yaw),
     pitch: player.pitch,
   };
-  G.pend.fire = G.pend.reload = G.pend.scope = false;
+  G.pend.fire = G.pend.reload = G.pend.scope = G.pend.drop = G.pend.pickup = false;
   G.pend.slot = 0;
   return c;
 }
@@ -105,6 +124,7 @@ let predict: Predict | null = null;
 let me: Reconciler<PlayerSimState> | null = null;
 let selfState: ServerPlayer | null = null;
 let input: ReturnType<Room['input']> | null = null;
+let lastRoundNum = -1;
 const remoteValue: ValueFn = (st, f) => predict!.value(st as ServerPlayer, f);
 
 function setupSelf(p: ServerPlayer, input: ReturnType<Room['input']>) {
@@ -115,7 +135,14 @@ function setupSelf(p: ServerPlayer, input: ReturnType<Room['input']>) {
     snap: 3,
     step: (ctx, st, cmd) => {
       if (!p.alive) return;
-      const ev = stepPlayer(st as PlayerSimState, cmd as PlayerCommand, ctx.dt, p.seed);
+      // 購入フェーズの範囲などは、サーバーと同じ条件で予測する
+      const ev = stepPlayer(
+        st as PlayerSimState,
+        cmd as PlayerCommand,
+        ctx.dt,
+        p.seed,
+        stepOptionsFor(world.round?.phase ?? '', p.team),
+      );
       if (!ctx.isReplay) presentLocalStep(ev, st as PlayerSimState);
     },
   }) as unknown as Reconciler<PlayerSimState>;
@@ -128,6 +155,19 @@ function setupSelf(p: ServerPlayer, input: ReturnType<Room['input']>) {
 
 function updateOnline() {
   if (!room || !predict || !input) return;
+  // 状態は接続後に届くので、毎フレーム読み直す
+  const rs = room.state as unknown as { round?: RoundView; device?: DeviceView };
+  world.round = rs.round ?? null;
+  world.device = rs.device ?? null;
+  const num = world.round?.num ?? 0;
+  if (num !== lastRoundNum) {
+    lastRoundNum = num;
+    // 新しいラウンド:出現位置の向きにする
+    if (selfState) {
+      player.yaw = selfState.yaw;
+      player.pitch = 0;
+    }
+  }
   const n = predict.tick(performance.now());
   for (let i = 0; i < n; i++) {
     Object.assign(input.data as object, buildCommand());
@@ -144,6 +184,11 @@ function updateOnline() {
     self.hp = p.hp;
     self.armor = p.armor;
     self.kills = p.kills;
+    self.money = p.money;
+    self.hasDevice = p.hasDevice;
+    self.act = p.act;
+    self.actKind = p.actKind;
+    world.group = p.group;
     if (self.team !== p.team) {
       self.team = p.team as 'attack' | 'defense';
       repaintAll();
@@ -183,6 +228,15 @@ export async function connect(name: string) {
       $('pc').textContent = String(--count);
       removeRemote(id as string);
     });
+    world.online = true;
+    cb.onAdd('drops', (d: unknown, id: unknown) => {
+      world.drops.set(id as string, d as DropView);
+      addDrop(id as string, d as DropView);
+    });
+    cb.onRemove('drops', (_d: unknown, id: unknown) => {
+      world.drops.delete(id as string);
+      removeDrop(id as string);
+    });
     r.onMessage('shot', (m: ShotMsg) => presentRemoteShot(m));
     r.onMessage('hit', (m: HitMsg) => onHitConfirm(m));
     r.onMessage('kill', (m: KillMsg) => onKillMsg(m, r.sessionId));
@@ -194,6 +248,11 @@ export async function connect(name: string) {
       me = null;
       selfState = null;
       clearRemotes();
+      clearDrops();
+      world.online = false;
+      world.round = null;
+      world.device = null;
+      world.drops.clear();
       self.sim = newSim(self.view.x, self.view.z);
       self.alive = true;
       $('modeL').textContent = '練習場';
@@ -211,9 +270,11 @@ export function updateSession(dt: number, time: number) {
   } else offline.update(dt);
 }
 
-export function buyWeapon(id: WeaponId) {
-  if (room) room.send('buy', { weapon: id });
-  else equipWeapon(self.sim, id);
+/** 買う。オンラインはサーバーが確かめる(購入フェーズ・お金)。オフラインの練習場は無料 */
+export function buyItem(item: ShopItem) {
+  if (room) room.send('buy', { weapon: item });
+  else if (item === 'lightArmor' || item === 'fullArmor') self.armor = Math.max(self.armor, SHOP[item].armor);
+  else equipWeapon(self.sim, item as WeaponId);
 }
 
 /** 自動テスト用 */

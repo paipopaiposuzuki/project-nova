@@ -9,8 +9,17 @@ export type Team = 'attack' | 'defense';
  */
 export class PlayerState extends Schema implements PlayerSimState {
   @type('string') name = '';
-  /** 'attack' | 'defense' */
+  /** 今のラウンドの攻守('attack' | 'defense')。前後半で入れ替わる */
   @type('string') team: Team = 'attack';
+  /** 固定のチーム(0 / 1) */
+  @type('uint8') group = 0;
+  @type('boolean') isBot = false;
+  @type('uint16') money = 0;
+  /** 装置を持っている */
+  @type('boolean') hasDevice = false;
+  /** 設置・解除を続けている秒数(actKind 1=設置、2=解除) */
+  @type('float32') act = 0;
+  @type('uint8') actKind = 0;
   /** 弾のぶれの乱数の種 */
   @type('uint32') seed = 0;
   @type('boolean') alive = true;
@@ -52,8 +61,54 @@ export class PlayerState extends Schema implements PlayerSimState {
   @type('boolean') latch = false;
 }
 
+/** ラウンドの進行 */
+export class RoundState extends Schema {
+  /** 'waiting' | 'buy' | 'combat' | 'end' | 'matchEnd' */
+  @type('string') phase = 'waiting';
+  /** 何ラウンド目か(1〜) */
+  @type('uint8') num = 0;
+  /** 今の段階の残り秒数 */
+  @type('float32') timeLeft = 0;
+  @type('uint8') score0 = 0;
+  @type('uint8') score1 = 0;
+  /** 終わったラウンドの勝ち('attack' | 'defense' | '') */
+  @type('string') winner = '';
+  /** 'eliminated' | 'detonated' | 'defused' | 'timeout' | '' */
+  @type('string') reason = '';
+  /** 試合に勝ったチーム(-1 = まだ) */
+  @type('int8') matchWinner = -1;
+  @type('uint8') teamSize = 3;
+}
+
+/** 装置 */
+export class DeviceState extends Schema {
+  /** 'none' | 'carried' | 'dropped' | 'planted' | 'defused' | 'exploded' */
+  @type('string') status = 'none';
+  @type('string') carrier = '';
+  @type('number') x = 0;
+  @type('number') y = 0;
+  @type('number') z = 0;
+  /** 'A' | 'B' | '' */
+  @type('string') site = '';
+  /** 爆発までの秒数 */
+  @type('float32') timeLeft = 0;
+}
+
+/** 床に落ちている武器 */
+export class DropState extends Schema {
+  /** 武器の番号(WEAPON_IDS) */
+  @type('int8') w = 0;
+  @type('uint8') ammo = 0;
+  @type('number') x = 0;
+  @type('number') y = 0;
+  @type('number') z = 0;
+}
+
 export class MatchState extends Schema {
   @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
+  @type(RoundState) round = new RoundState();
+  @type(DeviceState) device = new DeviceState();
+  @type({ map: DropState }) drops = new MapSchema<DropState>();
 }
 
 /** クライアントから届く1刻みぶんの入力(shared の PlayerCommand と同じ形) */
@@ -69,4 +124,7 @@ export class PlayerInput extends Schema {
   @type('uint8') slot = 0;
   @type('float32') yaw = 0;
   @type('float32') pitch = 0;
+  @type('boolean') use = false;
+  @type('boolean') drop = false;
+  @type('boolean') pickup = false;
 }

@@ -39,6 +39,48 @@ export const self = {
   armor: 0,
   kills: 0,
   team: 'attack' as 'attack' | 'defense',
+  money: 0,
+  hasDevice: false,
+  /** 設置・解除を続けている秒数と種類(1=設置、2=解除) */
+  act: 0,
+  actKind: 0,
+};
+
+/** ラウンドの進行(サーバーの写し。オフラインでは練習場のまま) */
+export interface RoundView {
+  phase: string;
+  num: number;
+  timeLeft: number;
+  score0: number;
+  score1: number;
+  winner: string;
+  reason: string;
+  matchWinner: number;
+  teamSize: number;
+}
+export interface DeviceView {
+  status: string;
+  carrier: string;
+  x: number;
+  y: number;
+  z: number;
+  site: string;
+  timeLeft: number;
+}
+export interface DropView {
+  w: number;
+  ammo: number;
+  x: number;
+  y: number;
+  z: number;
+}
+export const world = {
+  online: false,
+  /** 自分のチーム(0 / 1) */
+  group: 0,
+  round: null as RoundView | null,
+  device: null as DeviceView | null,
+  drops: new Map<string, DropView>(),
 };
 
 export const G = {
@@ -48,7 +90,7 @@ export const G = {
   mouseDown: false,
   keys: {} as Record<string, boolean>,
   /** 次の入力で一度だけ送るもの(キーを押した瞬間の操作) */
-  pend: { fire: false, reload: false, scope: false, slot: 0 },
+  pend: { fire: false, reload: false, scope: false, slot: 0, drop: false, pickup: false },
 
   // 演出用
   vmKick: 0,

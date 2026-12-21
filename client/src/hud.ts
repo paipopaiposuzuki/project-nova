@@ -2,9 +2,12 @@
 import * as THREE from 'three';
 import {
   CRATES,
+  DEVICE,
   PLAYER,
+  ROUND_TIME,
   SITES,
   WALLS,
+  WEAPON_PICKUP_RANGE,
   ammoOf,
   horizontalSpeed,
   spreadFor,
@@ -13,7 +16,7 @@ import {
 import { S } from './audio.ts';
 import { allies } from './others.ts';
 import { cam } from './render.ts';
-import { G, curWeapon, loadoutName, player, self, sim, stats } from './state.ts';
+import { G, curWeapon, loadoutName, player, self, sim, stats, world } from './state.ts';
 import { ctx2d, mkCanvas } from './textures.ts';
 import { $, rnd } from './util.ts';
 
@@ -102,9 +105,9 @@ export function killBanner(head: boolean) {
 }
 
 /** 倒されたときの表示 */
-export function deathBanner(sec: number) {
+export function deathBanner() {
   E.banT.textContent = '倒されました';
-  E.banS.textContent = `${sec}秒後に復活`;
+  E.banS.textContent = '次のラウンドまで待機';
   E.banner.classList.remove('on');
   void E.banner.offsetWidth;
   E.banner.classList.add('on');
@@ -168,6 +171,14 @@ export function drawMinimap() {
     g.beginPath();
     g.arc(mx(a.x), mz(a.z), 6, 0, 7);
     g.fill();
+  }
+  // 装置:設置されたものは全員に、落ちているものは攻撃側にだけ見える
+  const d = world.device;
+  if (d && (d.status === 'planted' || (d.status === 'dropped' && self.team === 'attack'))) {
+    const on = d.status !== 'planted' || Math.sin(G.time * 8) > 0;
+    g.fillStyle = on ? '#ff8a2a' : '#7a3a10';
+    g.shadowColor = '#ff8a2a';
+    g.fillRect(mx(d.x) - 7, mz(d.z) - 7, 14, 14);
   }
   g.shadowBlur = 0;
   const px = mx(cam.position.x);
@@ -286,4 +297,124 @@ export function countFps(dt: number) {
     fc = 0;
     ft = 0;
   }
+}
+
+/* ---------- ラウンドの表示(フェーズ3) ---------- */
+const R = Object.fromEntries(
+  [
+    'rnd',
+    'scU',
+    'scE',
+    'rndN',
+    'phL',
+    'phT',
+    'act',
+    'actL',
+    'actF',
+    'hint',
+    'rend',
+    'rendT',
+    'rendS',
+    'moneyRow',
+    'money',
+  ].map((id) => [id, $(id)]),
+) as Record<string, HTMLElement & { _v?: string }>;
+const setR = (id: string, v: string) => {
+  const e = R[id]!;
+  if (e._v !== v) {
+    e._v = v;
+    e.textContent = v;
+  }
+};
+const setHtml = (id: string, v: string) => {
+  const e = R[id]!;
+  if (e._v !== v) {
+    e._v = v;
+    e.innerHTML = v;
+  }
+};
+const mmss = (t: number) => {
+  const s = Math.ceil(Math.max(0, t));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+const PHASE: Record<string, string> = {
+  waiting: '待機中',
+  buy: '購入',
+  combat: '戦闘',
+  end: 'ラウンド終了',
+  matchEnd: '試合終了',
+};
+const REASON: Record<string, [string, string]> = {
+  // [勝ったとき, 負けたとき]
+  eliminated: ['敵を全滅させた', '全滅した'],
+  detonated: ['装置が爆発した', '装置が爆発した'],
+  defused: ['装置を解除した', '装置を解除された'],
+  timeout: ['時間切れ', '時間切れ'],
+};
+
+/** 落ちている武器のうち、拾える距離にあるもの */
+function dropNearby(): boolean {
+  const v = self.view;
+  for (const d of world.drops.values())
+    if (Math.hypot(d.x - v.x, d.z - v.z) < WEAPON_PICKUP_RANGE) return true;
+  return false;
+}
+
+export function roundHud() {
+  const r = world.round;
+  R.rnd!.hidden = !r || r.phase === 'waiting';
+  R.moneyRow!.hidden = !world.online;
+  setR('money', self.money.toLocaleString());
+  const d = world.device;
+  const planted = d?.status === 'planted';
+  if (r) {
+    const mine = world.group === 0 ? r.score0 : r.score1;
+    const theirs = world.group === 0 ? r.score1 : r.score0;
+    setR('scU', String(mine));
+    setR('scE', String(theirs));
+    setR('rndN', `ラウンド ${r.num}`);
+    setR('phL', planted && r.phase === 'combat' ? '装置' : (PHASE[r.phase] ?? ''));
+    setR('phT', mmss(planted && r.phase === 'combat' ? d!.timeLeft : r.timeLeft));
+    R.rnd!.classList.toggle('planted', planted && r.phase === 'combat');
+    // ラウンドと試合の結果
+    const showEnd = r.phase === 'end' || r.phase === 'matchEnd';
+    R.rend!.hidden = !showEnd;
+    if (showEnd) {
+      if (r.phase === 'matchEnd') {
+        const won = r.matchWinner === world.group;
+        setR('rendT', won ? '試合に勝利' : '試合に敗北');
+        setR('rendS', `${mine} - ${theirs} ・ 次の試合まで ${Math.ceil(r.timeLeft)}秒`);
+        R.rend!.classList.toggle('lose', !won);
+      } else {
+        const won = r.winner === self.team;
+        setR('rendT', won ? 'ラウンド勝利' : 'ラウンド敗北');
+        setR('rendS', (REASON[r.reason] ?? ['', ''])[won ? 0 : 1]);
+        R.rend!.classList.toggle('lose', !won);
+      }
+    }
+  } else R.rend!.hidden = true;
+  // 設置・解除の進み具合
+  R.act!.hidden = !self.actKind;
+  if (self.actKind) {
+    const total = self.actKind === 1 ? ROUND_TIME.plant : ROUND_TIME.defuse;
+    setR('actL', `${self.actKind === 1 ? '設置中' : '解除中'} ${Math.max(0, total - self.act).toFixed(1)}秒`);
+    R.actF!.style.width = Math.min(100, (self.act / total) * 100).toFixed(1) + '%';
+  }
+  // 操作の案内
+  let hint = '';
+  const v = self.view;
+  if (world.online && !self.alive) hint = '倒されました ・ 次のラウンドまで待機';
+  else if (r?.phase === 'buy') hint = '<kbd>B</kbd> 購入 ・ 出現位置のまわりで買える';
+  else if (self.hasDevice && r?.phase === 'combat')
+    hint = siteAt(v.x, v.z) ? '<kbd>F</kbd> 長押しで装置を設置' : '装置を持っています ・ 設置場所(A / B)へ';
+  else if (planted && self.team === 'defense' && Math.hypot(d!.x - v.x, d!.z - v.z) <= DEVICE.defuseRange)
+    hint = '<kbd>F</kbd> 長押しで解除';
+  else if (dropNearby()) hint = '<kbd>E</kbd> 拾う ・ <kbd>G</kbd> 捨てる';
+  setHtml('hint', hint);
+}
+
+function siteAt(x: number, z: number) {
+  const inS = (s: { minX: number; maxX: number; minZ: number; maxZ: number }) =>
+    x >= s.minX && x <= s.maxX && z >= s.minZ && z <= s.maxZ;
+  return inS(SITES.A) || inS(SITES.B);
 }

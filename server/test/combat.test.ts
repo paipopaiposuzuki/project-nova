@@ -30,12 +30,17 @@ describe('MatchRoom の撃ち合い', () => {
     a.onMessage('hit', () => {});
     a.onMessage('kill', () => {});
     b.onMessage('shot', () => {});
+    a.send('debug:nobots');
+    a.send('debug:skip');
+    await room.waitForNextPatch();
     a.send('debug:teleport', { x: 0, z: 18 });
     b.send('debug:teleport', { x: 0, z: 8 });
     await room.waitForNextPatch();
+    expect(room.state.round.phase).toBe('combat');
     const input = a.input({ mode: 'reliable' });
     for (let i = 0; i < SIM_RATE; i++) {
-      Object.assign(input.data, { fire: true, yaw: 0, pitch: Math.atan2(0.725 - 1.62, 10) });
+      // 初期装備の標準ピストルは単発なので、押して離すを繰り返す
+      Object.assign(input.data, { fire: i % 2 === 0, yaw: 0, pitch: Math.atan2(0.725 - 1.62, 10) });
       input.send();
       await wait(1000 / SIM_RATE);
     }
@@ -50,6 +55,9 @@ describe('MatchRoom の撃ち合い', () => {
   it('入力をまとめて大量に送っても、1刻みに1つずつしか進まない(速度の上限)', async () => {
     const room = await colyseus.createRoom<MatchRoom>(ROOM_NAME);
     const a = await colyseus.connectTo(room);
+    a.send('debug:nobots');
+    a.send('debug:skip');
+    await room.waitForNextPatch();
     a.send('debug:teleport', { x: 0, z: 18 });
     await room.waitForNextPatch();
     const z0 = room.state.players.get(a.sessionId)!.z;

@@ -37,6 +37,12 @@ export interface PlayerCommand {
   yaw: number;
   /** 視点の上下(ラジアン) */
   pitch: number;
+  /** F を押している(設置・解除。押している間は歩けない) */
+  use: boolean;
+  /** この刻みで G を押した(持っている武器を捨てる) */
+  drop: boolean;
+  /** この刻みで E を押した(近くの武器を拾う) */
+  pickup: boolean;
 }
 
 export const emptyCommand = (): PlayerCommand => ({
@@ -51,7 +57,18 @@ export const emptyCommand = (): PlayerCommand => ({
   slot: 0,
   yaw: 0,
   pitch: 0,
+  use: false,
+  drop: false,
+  pickup: false,
 });
+
+/** 刻みの計算の条件(ラウンドの段階で変わる。サーバーとクライアントで同じものを渡す) */
+export interface StepOptions {
+  /** 購入フェーズ:この範囲の外へは出られない */
+  bounds?: { minX: number; maxX: number; minZ: number; maxZ: number } | null;
+  /** false なら撃てない(購入フェーズ) */
+  canFire?: boolean;
+}
 
 /** 武器の状態。武器は WEAPON_IDS の番号で持つ(-1 = なし) */
 export interface WeaponSimState extends RecoilState {
@@ -151,7 +168,13 @@ function startReload(s: WeaponSimState, w: WeaponDef): boolean {
  * 1刻み進める。s を書き換える。seed はプレイヤーごとの乱数の種。
  * 撃ったときは、撃つ直前の反動を足した向きで弾を出す(試作と同じ)。
  */
-export function stepPlayer(s: PlayerSimState, c: PlayerCommand, dt: number, seed: number): StepEvents {
+export function stepPlayer(
+  s: PlayerSimState,
+  c: PlayerCommand,
+  dt: number,
+  seed: number,
+  opts: StepOptions = {},
+): StepEvents {
   const ev: StepEvents = {
     shot: null,
     landed: false,
@@ -160,12 +183,32 @@ export function stepPlayer(s: PlayerSimState, c: PlayerCommand, dt: number, seed
     swapped: false,
     scopeToggled: false,
   };
+  // F(設置・解除)を押している間は歩けない
+  const still = c.use;
   ev.landed = stepMove(
     s,
-    { forward: c.forward, strafe: c.strafe, jump: c.jump, crouch: c.crouch, walk: c.walk, yaw: c.yaw },
+    {
+      forward: still ? 0 : c.forward,
+      strafe: still ? 0 : c.strafe,
+      jump: still ? false : c.jump,
+      crouch: c.crouch,
+      walk: c.walk,
+      yaw: c.yaw,
+    },
     dt,
     SOLIDS,
   ).landed;
+  const b = opts.bounds;
+  if (b) {
+    if (s.x < b.minX || s.x > b.maxX) {
+      s.x = clamp(s.x, b.minX, b.maxX);
+      s.vx = 0;
+    }
+    if (s.z < b.minZ || s.z > b.maxZ) {
+      s.z = clamp(s.z, b.minZ, b.maxZ);
+      s.vz = 0;
+    }
+  }
 
   // 持ち替え・リロード・スコープ(キーを押した刻みに一度だけ)
   if (c.slot === 1 || c.slot === 2) ev.swapped = switchTo(s, c.slot);
@@ -193,7 +236,15 @@ export function stepPlayer(s: PlayerSimState, c: PlayerCommand, dt: number, seed
     }
   }
   if (!c.fire) s.latch = false;
-  if (c.fire && !s.latch && s.fireCd <= 0 && s.reloading <= 0 && s.swapT <= 0) {
+  if (
+    c.fire &&
+    !s.latch &&
+    s.fireCd <= 0 &&
+    s.reloading <= 0 &&
+    s.swapT <= 0 &&
+    opts.canFire !== false &&
+    !c.use
+  ) {
     if (ammoOf(s) > 0) {
       ev.shot = fire(s, c, w, seed);
       // 端数を持ち越して、刻みに丸めても平均の連射速度が武器の値になるようにする

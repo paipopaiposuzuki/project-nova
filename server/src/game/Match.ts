@@ -1,0 +1,623 @@
+/**
+ * 試合の進行(Colyseus から切り離したもの)。MatchRoom が入力と通信をつなぎ、テストは直接 tick() を回す。
+ * 段階:waiting → buy(20秒)→ combat(90秒)→ end(5秒)→ 次のラウンド … → matchEnd(10秒)→ 次の試合
+ */
+import {
+  BUY_ZONES,
+  DEVICE,
+  ECONOMY,
+  PLAYER,
+  ROUND_TIME,
+  SITES,
+  SPAWNS,
+  WEAPONS,
+  WEAPON_IDS,
+  WEAPON_PICKUP_RANGE,
+  addMoney,
+  applyDamage,
+  armorAfterBuy,
+  createMoveState,
+  damageFor,
+  equipWeapon,
+  heldWeapon,
+  initWeapons,
+  isHalfStart,
+  matchWinner,
+  priceOf,
+  roundReward,
+  roundWinner,
+  sideOf,
+  stepPlayer,
+  sumDamage,
+  tracePellet,
+  weaponAt,
+  weaponIndex,
+  type Group,
+  type HitMsg,
+  type KillMsg,
+  type PlayerCommand,
+  type RoundEndReason,
+  type Shot,
+  type ShotMsg,
+  type ShotTarget,
+  type ShopItem,
+  type Side,
+  stepOptionsFor,
+  type Vec3,
+  type WeaponId,
+} from '@nova/shared';
+import { DropState, PlayerState, type MatchState } from '../rooms/MatchState.ts';
+import { BotBrain } from './Bot.ts';
+
+export interface MatchHooks {
+  /** 撃った人以外へ:弾道 */
+  shot?(msg: ShotMsg): void;
+  /** 撃った人へ:命中 */
+  hit?(shooter: string, msg: HitMsg): void;
+  /** 全員へ:撃破 */
+  kill?(msg: KillMsg): void;
+}
+
+/** 撃った人が見ていた位置を返す(サーバーの巻き戻し)。Bot や巻き戻しなしでは今の位置 */
+export type SeenFn = (
+  shooter: string,
+  target: PlayerState,
+) => { x: number; y: number; z: number; cr: number };
+const livePos: SeenFn = (_s, t) => ({ x: t.x, y: t.y, z: t.z, cr: t.cr });
+
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const inBox = (x: number, z: number, b: { minX: number; maxX: number; minZ: number; maxZ: number }) =>
+  x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ;
+const BOT_NAMES = ['NOVA', 'ECHO', 'VOLT', 'RAZE', 'ONYX', 'LYNX'];
+
+export class Match {
+  readonly teamSize: number;
+  /** 最後に使った入力で F を押していたか */
+  private useHeld = new Map<string, boolean>();
+  private bots = new Map<string, BotBrain>();
+  private lossStreak: [number, number] = [0, 0];
+  private dropSeq = 0;
+  /** 自分で捨てた武器は少しの間自動では拾わない */
+  private dropOwner = new Map<string, { sid: string; until: number }>();
+  private botSeq = 0;
+  time = 0;
+  /** このラウンドで攻撃側の Bot が向かう設置場所 */
+  botSite: 'A' | 'B' = 'A';
+  /** Bot の乱数(テストで固定できる) */
+  rng: () => number;
+
+  constructor(
+    readonly state: MatchState,
+    opts: { teamSize?: number; rng?: () => number } = {},
+    private hooks: MatchHooks = {},
+  ) {
+    this.teamSize = opts.teamSize === 2 ? 2 : 3;
+    this.state.round.teamSize = this.teamSize;
+    this.rng = opts.rng ?? Math.random;
+  }
+
+  get round() {
+    return this.state.round;
+  }
+  get device() {
+    return this.state.device;
+  }
+  private humans() {
+    return [...this.state.players.values()].filter((p) => !p.isBot);
+  }
+
+  /* ---------------- 参加・退出 ---------------- */
+
+  addHuman(sid: string, name: string): PlayerState {
+    const p = new PlayerState();
+    p.name = name;
+    p.seed = (this.rng() * 0xffffffff) >>> 0;
+    // 人の少ないチームへ
+    const count = (g: Group) => this.humans().filter((h) => h.group === g).length;
+    p.group = count(1) < count(0) ? 1 : 0;
+    p.money = ECONOMY.startMoney;
+    initWeapons(p, null, 'classic');
+    p.alive = false;
+    p.team = sideOf(p.group as Group, Math.max(1, this.round.num));
+    this.state.players.set(sid, p);
+    const phase = this.round.phase;
+    if (phase !== 'waiting' && phase !== 'buy') return p;
+    if (phase === 'waiting') this.startMatch();
+    else {
+      // 購入フェーズ中なら、同じチームの Bot と入れ替わってすぐ参加
+      this.removeOneBot(p.group as Group);
+      this.spawn(p, this.teamIndex(sid));
+    }
+    return p;
+  }
+
+  removePlayer(sid: string) {
+    const p = this.state.players.get(sid);
+    if (p?.alive) this.onDeath(sid, p);
+    this.state.players.delete(sid);
+    this.useHeld.delete(sid);
+    this.bots.delete(sid);
+    if (this.humans().length === 0) this.round.phase = 'waiting';
+  }
+
+  private addBot(group: Group) {
+    const sid = `bot${++this.botSeq}`;
+    const p = new PlayerState();
+    p.isBot = true;
+    p.name = `BOT ${BOT_NAMES[(this.botSeq - 1) % BOT_NAMES.length]}`;
+    p.seed = (this.rng() * 0xffffffff) >>> 0;
+    p.group = group;
+    p.money = ECONOMY.startMoney;
+    initWeapons(p, null, 'classic');
+    p.alive = false;
+    this.state.players.set(sid, p);
+    this.bots.set(sid, new BotBrain(sid, this));
+  }
+
+  private removeOneBot(group: Group) {
+    for (const [sid, p] of this.state.players)
+      if (p.isBot && p.group === group) {
+        this.state.players.delete(sid);
+        this.bots.delete(sid);
+        return;
+      }
+  }
+
+  /** テスト用:Bot を足さない */
+  botsDisabled = false;
+
+  /** 各チームを teamSize 人にそろえる(人が足りない分を Bot で埋め、多すぎる Bot を外す) */
+  private fillBots() {
+    if (this.botsDisabled) return;
+    for (const g of [0, 1] as Group[]) {
+      const members = () => [...this.state.players.values()].filter((p) => p.group === g);
+      while (members().length < this.teamSize) this.addBot(g);
+      while (members().length > this.teamSize && members().some((p) => p.isBot)) this.removeOneBot(g);
+    }
+  }
+
+  /* ---------------- 試合とラウンド ---------------- */
+
+  startMatch() {
+    const r = this.round;
+    r.num = 0;
+    r.score0 = 0;
+    r.score1 = 0;
+    r.matchWinner = -1;
+    this.lossStreak = [0, 0];
+    for (const p of this.state.players.values()) {
+      p.money = ECONOMY.startMoney;
+      p.kills = 0;
+      p.deaths = 0;
+      p.alive = false;
+    }
+    this.startRound(1);
+  }
+
+  private teamIndex(sid: string): number {
+    const p = this.state.players.get(sid)!;
+    let i = 0;
+    for (const [id, o] of this.state.players) {
+      if (id === sid) return i;
+      if (o.group === p.group) i++;
+    }
+    return i;
+  }
+
+  private spawn(p: PlayerState, index: number) {
+    const sp = SPAWNS[p.team];
+    Object.assign(p, createMoveState(sp.x + (index - (this.teamSize - 1) / 2) * 2.5, 0, sp.z));
+    p.yaw = p.team === 'attack' ? 0 : Math.PI;
+    p.pitch = 0;
+    p.hp = PLAYER.maxHp;
+    p.alive = true;
+    p.act = 0;
+    p.actKind = 0;
+  }
+
+  private startRound(num: number) {
+    const r = this.round;
+    r.num = num;
+    r.winner = '';
+    r.reason = '';
+    this.fillBots();
+    const half = isHalfStart(num);
+    if (half) this.lossStreak = [0, 0];
+    this.state.drops.clear();
+    this.dropOwner.clear();
+    const idx: [number, number] = [0, 0];
+    for (const [sid, p] of this.state.players) {
+      const g = p.group as Group;
+      p.team = sideOf(g, num);
+      if (half) p.money = ECONOMY.startMoney;
+      // 生き残った人は武器とアーマーを持ち越す(弾は満タン)。倒された人と後半の最初は初期装備
+      if (!p.alive || half || num === 1) {
+        initWeapons(p, null, 'classic');
+        p.armor = 0;
+      } else {
+        const w1 = weaponAt(p.w1);
+        const w2 = weaponAt(p.w2);
+        initWeapons(p, w1, w2 ?? 'classic');
+        if (!w2) {
+          p.w2 = -1;
+          p.ammo2 = 0;
+          if (w1) p.cur = 1;
+        }
+      }
+      p.hasDevice = false;
+      this.spawn(p, idx[g]++);
+      this.useHeld.set(sid, false);
+    }
+    // 装置は攻撃側の誰か1人に
+    const attackers = [...this.state.players.entries()].filter(([, p]) => p.team === 'attack');
+    const d = this.device;
+    d.status = 'none';
+    d.carrier = '';
+    d.site = '';
+    d.timeLeft = 0;
+    if (attackers.length) {
+      const [sid, p] = attackers[Math.floor(this.rng() * attackers.length)]!;
+      p.hasDevice = true;
+      d.status = 'carried';
+      d.carrier = sid;
+    }
+    r.phase = 'buy';
+    r.timeLeft = ROUND_TIME.buy;
+    this.botSite = this.rng() < 0.5 ? 'A' : 'B';
+    for (const b of this.bots.values()) b.onRoundStart();
+  }
+
+  private endRound(winner: Side, reason: RoundEndReason) {
+    const r = this.round;
+    r.phase = 'end';
+    r.timeLeft = ROUND_TIME.roundEnd;
+    r.winner = winner;
+    r.reason = reason;
+    const wg: Group = sideOf(0, r.num) === winner ? 0 : 1;
+    if (wg === 0) r.score0++;
+    else r.score1++;
+    this.lossStreak[wg] = 0;
+    this.lossStreak[(1 - wg) as Group]++;
+    for (const p of this.state.players.values()) {
+      const won = p.group === wg;
+      p.money = addMoney(p.money, roundReward(won, this.lossStreak[p.group as Group]));
+      p.act = 0;
+      p.actKind = 0;
+    }
+    const mw = matchWinner([r.score0, r.score1]);
+    if (mw !== null) {
+      r.matchWinner = mw;
+      r.phase = 'matchEnd';
+      r.timeLeft = ROUND_TIME.matchEnd;
+    }
+  }
+
+  /** 今の段階で、そのプレイヤーの刻みの計算に渡す条件(クライアントも同じものを作る) */
+  stepOptions(p: PlayerState) {
+    return stepOptionsFor(this.round.phase, p.team);
+  }
+
+  /* ---------------- 毎刻み ---------------- */
+
+  /** 人の入力を1つ使う */
+  applyInput(sid: string, cmd: PlayerCommand, dt: number, seen: SeenFn = livePos) {
+    const p = this.state.players.get(sid);
+    if (!p || !p.alive) return;
+    const ev = stepPlayer(p, cmd, dt, p.seed, this.stepOptions(p));
+    p.yaw = cmd.yaw;
+    p.pitch = cmd.pitch;
+    this.useHeld.set(sid, cmd.use);
+    if (cmd.drop) this.dropHeld(sid, p);
+    if (cmd.pickup) this.pickupNearest(sid, p, true);
+    if (ev.shot) this.resolveShot(sid, p, ev.shot, seen);
+  }
+
+  tick(dt: number) {
+    this.time += dt;
+    const r = this.round;
+    if (r.phase === 'waiting') return;
+    // Bot も人と同じ入力で動かす
+    for (const [sid, brain] of this.bots) {
+      const p = this.state.players.get(sid);
+      if (!p || !p.alive) continue;
+      this.applyInput(sid, brain.think(dt), dt);
+    }
+    r.timeLeft = Math.max(0, r.timeLeft - dt);
+    switch (r.phase) {
+      case 'buy':
+        if (r.timeLeft <= 0) {
+          r.phase = 'combat';
+          r.timeLeft = ROUND_TIME.combat;
+        }
+        break;
+      case 'combat':
+        this.tickCombat(dt);
+        break;
+      case 'end':
+        if (r.timeLeft <= 0) this.startRound(r.num + 1);
+        break;
+      case 'matchEnd':
+        if (r.timeLeft <= 0) this.startMatch();
+        break;
+    }
+    this.autoPickups();
+  }
+
+  private tickCombat(dt: number) {
+    const d = this.device;
+    let exploded = false;
+    let defused = false;
+    if (d.status === 'planted') {
+      d.timeLeft = Math.max(0, d.timeLeft - dt);
+      if (d.timeLeft <= 0) {
+        d.status = 'exploded';
+        exploded = true;
+      }
+    }
+    // 設置と解除(F を押し続ける)
+    for (const [sid, p] of this.state.players) {
+      const holding = p.alive && !!this.useHeld.get(sid);
+      if (holding && p.hasDevice && p.team === 'attack' && p.ground && this.siteAt(p.x, p.z)) {
+        p.actKind = 1;
+        p.act += dt;
+        if (p.act >= ROUND_TIME.plant) this.plant(sid, p);
+      } else if (
+        holding &&
+        p.team === 'defense' &&
+        d.status === 'planted' &&
+        Math.hypot(p.x - d.x, p.z - d.z) <= DEVICE.defuseRange
+      ) {
+        p.actKind = 2;
+        p.act += dt;
+        if (p.act >= ROUND_TIME.defuse) {
+          d.status = 'defused';
+          defused = true;
+          p.act = 0;
+          p.actKind = 0;
+        }
+      } else {
+        p.act = 0;
+        p.actKind = 0;
+      }
+    }
+    let attackersAlive = 0;
+    let defendersAlive = 0;
+    for (const p of this.state.players.values())
+      if (p.alive) {
+        if (p.team === 'attack') attackersAlive++;
+        else defendersAlive++;
+      }
+    const planted = d.status === 'planted';
+    const res = roundWinner({
+      attackersAlive,
+      defendersAlive,
+      planted,
+      exploded,
+      defused,
+      timeUp: this.round.timeLeft <= 0,
+    });
+    if (res) this.endRound(res.winner, res.reason);
+  }
+
+  siteAt(x: number, z: number): 'A' | 'B' | '' {
+    if (inBox(x, z, SITES.A)) return 'A';
+    if (inBox(x, z, SITES.B)) return 'B';
+    return '';
+  }
+
+  private plant(sid: string, p: PlayerState) {
+    const d = this.device;
+    d.status = 'planted';
+    d.carrier = '';
+    d.x = p.x;
+    d.y = p.y;
+    d.z = p.z;
+    d.site = this.siteAt(p.x, p.z);
+    d.timeLeft = ROUND_TIME.detonate;
+    p.hasDevice = false;
+    p.act = 0;
+    p.actKind = 0;
+    for (const o of this.state.players.values())
+      if (o.team === 'attack') o.money = addMoney(o.money, ECONOMY.plantReward);
+    // 設置されたら、残り時間は爆発までの時間になる
+    this.round.timeLeft = Math.max(this.round.timeLeft, ROUND_TIME.detonate);
+    void sid;
+  }
+
+  /* ---------------- 射撃 ---------------- */
+
+  private resolveShot(sid: string, shooter: PlayerState, shot: Shot, seen: SeenFn) {
+    const targets: ShotTarget[] = [];
+    for (const [id, o] of this.state.players) {
+      // 味方には当たらない(弾は通り抜ける)
+      if (id === sid || !o.alive || o.team === shooter.team) continue;
+      const v = seen(sid, o);
+      targets.push({ id, feet: { x: v.x, y: v.y, z: v.z }, cr: v.cr });
+    }
+    const w = WEAPONS[shot.weapon];
+    const results = shot.dirs.map((d) => tracePellet(shot.origin, d, targets));
+    const at = (i: number): [number, number, number] => {
+      const r = results[i]!;
+      const d = shot.dirs[i]!;
+      return [r3(shot.origin.x + d.x * r.t), r3(shot.origin.y + d.y * r.t), r3(shot.origin.z + d.z * r.t)];
+    };
+    this.hooks.shot?.({
+      id: sid,
+      w: weaponIndex(shot.weapon),
+      o: [r3(shot.origin.x), r3(shot.origin.y), r3(shot.origin.z)],
+      e: results.slice(0, 4).map((_, i) => at(i)),
+    });
+    // ラウンドが終わったあとの撃ち合いではダメージなし
+    if (this.round.phase !== 'combat') return;
+    for (const [vid, hit] of sumDamage(results, (part, dist) => damageFor(w, part, dist))) {
+      const v = this.state.players.get(vid);
+      if (!v || !v.alive) continue;
+      const after = applyDamage(v.hp, v.armor, hit.dmg);
+      v.hp = after.hp;
+      v.armor = after.armor;
+      const kill = v.hp <= 0;
+      const first = results.findIndex((r) => r.target?.id === vid);
+      this.hooks.hit?.(sid, { id: vid, dmg: hit.dmg, head: hit.head, kill, at: at(first) });
+      this.bots.get(vid)?.onHurt(sid);
+      if (kill) {
+        shooter.kills++;
+        shooter.money = addMoney(shooter.money, ECONOMY.killReward);
+        this.onDeath(vid, v);
+        this.hooks.kill?.({ killer: sid, victim: vid, w: weaponIndex(shot.weapon), head: hit.head });
+      }
+    }
+  }
+
+  /** 倒された:いちばん良い武器と装置を落とす */
+  private onDeath(sid: string, p: PlayerState) {
+    p.alive = false;
+    p.hp = 0;
+    p.deaths++;
+    p.act = 0;
+    p.actKind = 0;
+    const slot = p.w1 >= 0 ? 1 : p.w2 >= 0 ? 2 : 0;
+    if (slot) this.spawnDrop(slot === 1 ? p.w1 : p.w2, slot === 1 ? p.ammo1 : p.ammo2, p);
+    if (p.hasDevice) {
+      p.hasDevice = false;
+      const d = this.device;
+      d.status = 'dropped';
+      d.carrier = '';
+      d.x = p.x;
+      d.y = p.y;
+      d.z = p.z;
+    }
+    void sid;
+  }
+
+  /* ---------------- 武器を捨てる・拾う ---------------- */
+
+  private spawnDrop(
+    w: number,
+    ammo: number,
+    at: { x: number; y: number; z: number },
+    owner?: string,
+    yaw = 0,
+  ) {
+    const d = new DropState();
+    d.w = w;
+    d.ammo = ammo;
+    // 捨てたときは少し前に置く
+    d.x = at.x - (owner ? Math.sin(yaw) * 0.9 : 0);
+    d.y = at.y;
+    d.z = at.z - (owner ? Math.cos(yaw) * 0.9 : 0);
+    const id = `d${++this.dropSeq}`;
+    this.state.drops.set(id, d);
+    if (owner) this.dropOwner.set(id, { sid: owner, until: this.time + 1.5 });
+    return id;
+  }
+
+  dropHeld(sid: string, p: PlayerState) {
+    const slot = p.cur;
+    const w = slot === 1 ? p.w1 : p.w2;
+    if (w < 0) return;
+    this.spawnDrop(w, slot === 1 ? p.ammo1 : p.ammo2, p, sid, p.yaw);
+    if (slot === 1) {
+      p.w1 = -1;
+      p.ammo1 = 0;
+    } else {
+      p.w2 = -1;
+      p.ammo2 = 0;
+    }
+    const other = slot === 1 ? 2 : 1;
+    if ((other === 1 ? p.w1 : p.w2) >= 0) {
+      p.last = slot;
+      p.cur = other;
+      p.swapT = heldWeapon(p)!.swap;
+    }
+    p.reloading = 0;
+    p.scoped = false;
+  }
+
+  private pickUp(dropId: string, p: PlayerState, sid: string) {
+    const d = this.state.drops.get(dropId)!;
+    const id = weaponAt(d.w)!;
+    const w = WEAPONS[id];
+    const slot = w.slot;
+    // 同じ枠の武器を持っていたら、その場に置いて持ち替える
+    if ((slot === 1 ? p.w1 : p.w2) >= 0)
+      this.spawnDrop(slot === 1 ? p.w1 : p.w2, slot === 1 ? p.ammo1 : p.ammo2, p, sid, p.yaw);
+    this.state.drops.delete(dropId);
+    this.dropOwner.delete(dropId);
+    equipWeapon(p, id);
+    if (slot === 1) p.ammo1 = d.ammo;
+    else p.ammo2 = d.ammo;
+  }
+
+  /** E:いちばん近い武器を拾う(持っている枠でも持ち替える) */
+  pickupNearest(sid: string, p: PlayerState, swap: boolean) {
+    let best: string | null = null;
+    let bd = WEAPON_PICKUP_RANGE;
+    for (const [id, d] of this.state.drops) {
+      const dist = Math.hypot(d.x - p.x, d.z - p.z);
+      const w = WEAPONS[weaponAt(d.w)!];
+      if (!swap && (w.slot === 1 ? p.w1 : p.w2) >= 0) continue;
+      const own = this.dropOwner.get(id);
+      if (!swap && own && own.sid === sid && own.until > this.time) continue;
+      if (dist < bd) {
+        bd = dist;
+        best = id;
+      }
+    }
+    if (best) this.pickUp(best, p, sid);
+  }
+
+  /** 空いている枠の武器と、攻撃側の装置は近づくだけで拾う */
+  private autoPickups() {
+    const d = this.device;
+    for (const [sid, p] of this.state.players) {
+      if (!p.alive) continue;
+      if (
+        d.status === 'dropped' &&
+        p.team === 'attack' &&
+        Math.hypot(d.x - p.x, d.z - p.z) <= DEVICE.pickupRange
+      ) {
+        d.status = 'carried';
+        d.carrier = sid;
+        p.hasDevice = true;
+      }
+      if (this.state.drops.size) this.pickupNearest(sid, p, false);
+    }
+  }
+
+  /* ---------------- 購入 ---------------- */
+
+  /** 買えたら true。購入フェーズ中に、出現位置のまわりでだけ買える */
+  buy(sid: string, item: ShopItem): boolean {
+    const p = this.state.players.get(sid);
+    if (!p || !p.alive || this.round.phase !== 'buy') return false;
+    if (!inBox(p.x, p.z, BUY_ZONES[p.team])) return false;
+    const price = priceOf(item);
+    if (price > p.money) return false;
+    if (item === 'lightArmor' || item === 'fullArmor') {
+      const a = armorAfterBuy(item, p.armor);
+      if (a === null) return false;
+      p.armor = a;
+    } else {
+      if (!WEAPON_IDS.includes(item)) return false;
+      const w = WEAPONS[item];
+      // 同じ枠の武器を持っていたら足元に置く(味方に渡せる)
+      const cur = w.slot === 1 ? p.w1 : p.w2;
+      if (cur >= 0) this.spawnDrop(cur, w.slot === 1 ? p.ammo1 : p.ammo2, p, sid, p.yaw + Math.PI);
+      equipWeapon(p, item as WeaponId);
+    }
+    p.money -= price;
+    return true;
+  }
+
+  /* ---------------- Bot 用の読み取り ---------------- */
+
+  player(sid: string) {
+    return this.state.players.get(sid);
+  }
+  entries() {
+    return this.state.players.entries();
+  }
+  eyeOf(p: PlayerState): Vec3 {
+    return { x: p.x, y: p.y + 1.62 - 0.5 * p.cr, z: p.z };
+  }
+}

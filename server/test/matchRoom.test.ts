@@ -17,15 +17,25 @@ describe('MatchRoom', () => {
     await colyseus.cleanup();
   });
 
-  it('2人が同じルームに入り、別々のチームに分かれる', async () => {
+  it('2人が同じルームに入り、別々のチームに分かれ、残りは Bot で3対3になる', async () => {
     const room = await colyseus.createRoom<MatchRoom>(ROOM_NAME);
     const a = await colyseus.connectTo(room, { name: 'A' });
     const b = await colyseus.connectTo(room, { name: 'B' });
     await room.waitForNextPatch();
 
-    expect(room.state.players.size).toBe(2);
     expect(room.state.players.get(a.sessionId)?.team).toBe('attack');
     expect(room.state.players.get(b.sessionId)?.team).toBe('defense');
+    expect(room.state.players.size).toBe(6);
+    expect([...room.state.players.values()].filter((p) => p.isBot)).toHaveLength(4);
+    expect(room.state.round.phase).toBe('buy');
+  });
+
+  it('size=2 の部屋は2対2', async () => {
+    const room = await colyseus.createRoom<MatchRoom>(ROOM_NAME, { size: 2 });
+    await colyseus.connectTo(room);
+    await room.waitForNextPatch();
+    expect(room.state.players.size).toBe(4);
+    expect(room.maxClients).toBe(4);
   });
 
   it('6人で満員になる', async () => {
@@ -41,7 +51,7 @@ describe('MatchRoom', () => {
     const b = await colyseus.connectTo(room);
     await a.leave();
     await room.waitForNextPatch();
-    expect(room.state.players.size).toBe(1);
+    expect(room.state.players.has(a.sessionId)).toBe(false);
     expect(room.state.players.has(b.sessionId)).toBe(true);
   });
 });

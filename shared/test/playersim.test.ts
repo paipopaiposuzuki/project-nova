@@ -126,3 +126,26 @@ describe('tracePellet / sumDamage', () => {
     expect(m.get('a')).toEqual({ dmg: 55, head: true });
   });
 });
+
+describe('stepPlayer: ラウンドの条件', () => {
+  it('購入フェーズの範囲の外へは出られない', () => {
+    const s = newPlayer();
+    const bounds = { minX: -10, maxX: 10, minZ: 21, maxZ: 29.6 };
+    for (let i = 0; i < 120; i++) stepPlayer(s, { ...emptyCommand(), forward: 1 }, MOVE_DT, 1, { bounds });
+    expect(s.z).toBe(21);
+  });
+  it('撃てない条件では引き金を引いても撃たない', () => {
+    const s = newPlayer();
+    for (let i = 0; i < 30; i++)
+      expect(
+        stepPlayer(s, { ...emptyCommand(), fire: true }, MOVE_DT, 1, { canFire: false }).shot,
+      ).toBeNull();
+  });
+  it('F を押している間は歩けず、撃てない', () => {
+    const s = newPlayer();
+    const z0 = s.z;
+    const shots = run(s, { forward: 1, use: true, fire: true }, 30);
+    expect(s.z).toBe(z0);
+    expect(shots).toHaveLength(0);
+  });
+});

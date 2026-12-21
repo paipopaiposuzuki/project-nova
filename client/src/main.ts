@@ -1,8 +1,9 @@
 /** 起動と毎フレームの処理(試作の frame / boot)。 */
-import { RESPAWN_SEC, eyeHeight } from '@nova/shared';
-import { makeThumbs } from './buy.ts';
+import { eyeHeight } from '@nova/shared';
+import { makeThumbs, refreshBuy } from './buy.ts';
+import { updateProps } from './props.ts';
 import { updateFx } from './fx.ts';
-import { countFps, deathBanner, drawMinimap, hud, updateHudFx } from './hud.ts';
+import { countFps, deathBanner, drawMinimap, hud, roundHud, updateHudFx } from './hud.ts';
 import { initInput, setQ } from './input.ts';
 import { cam, renderFrame } from './render.ts';
 import { connect, debug, updateSession } from './session.ts';
@@ -26,7 +27,7 @@ function frame(now: number) {
   updateSession(dt, G.time);
   const w = curWeapon();
   const s = sim();
-  if (wasAlive && !self.alive) deathBanner(RESPAWN_SEC);
+  if (wasAlive && !self.alive) deathBanner();
   wasAlive = self.alive;
 
   if (!G.started) {
@@ -54,6 +55,8 @@ function frame(now: number) {
 
   updateWorld(dt, G.time);
   updateFx(dt);
+  updateProps(dt, G.time);
+  refreshBuy();
   updateHudFx(dt);
   updateViewmodel(dt);
   mLight.position.copy(cam.position);
@@ -62,6 +65,7 @@ function frame(now: number) {
   if (!noRender) renderFrame(G.started && !s.scoped && self.alive);
   if (G.started) {
     hud();
+    roundHud();
     drawMinimap();
   }
   countFps(real);

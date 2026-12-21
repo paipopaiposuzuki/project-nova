@@ -157,6 +157,26 @@ export const S = {
     nz({ f: 1800, q: 3, dur: 0.05, vol: 0.15 });
     nz({ f: 900, q: 3, dur: 0.06, vol: 0.12, delay: 0.12 });
   },
+  /** 設置された装置の電子音 */
+  beep(k = 1) {
+    tn({ type: 'square', f: 1850, dur: 0.07, vol: 0.06 * k });
+    tn({ f: 3700, dur: 0.05, vol: 0.03 * k });
+  },
+  /** 装置の爆発 */
+  boom(k = 1) {
+    nz({ type: 'lowpass', f: 900, f2: 60, dur: 1.6, vol: 0.9 * k, wet: 0.7 });
+    tn({ f: 70, f2: 25, dur: 1.2, vol: 0.8 * k });
+    nz({ type: 'highpass', f: 2500, dur: 0.08, vol: 0.4 * k });
+  },
+  /** 解除 */
+  defused() {
+    tn({ type: 'triangle', f: 880, f2: 1760, dur: 0.25, vol: 0.12, wet: 0.3 });
+    tn({ type: 'triangle', f: 1320, dur: 0.3, vol: 0.08, delay: 0.12 });
+  },
+  /** 購入 */
+  buy() {
+    tn({ type: 'triangle', f: 1400, f2: 2100, dur: 0.08, vol: 0.08 });
+  },
   scope() {
     tn({ type: 'triangle', f: 900, f2: 1400, dur: 0.08, vol: 0.06 });
   },

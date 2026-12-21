@@ -764,3 +764,154 @@ input[type='range'] {
   background: var(--cy);
   box-shadow: 0 0 6px var(--cy);
 }
+/* ---------- フェーズ3で足した表示(試作の色と枠を使う) ---------- */
+#rnd {
+  left: 50%;
+  top: 76px;
+  transform: translateX(-50%);
+  padding: 6px 22px 8px;
+  text-align: center;
+  min-width: 240px;
+}
+#rnd .sc {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+#rnd .sc b {
+  font:
+    600 28px/1 'Chakra Petch',
+    sans-serif;
+}
+#rnd .sc i {
+  font-style: normal;
+  color: var(--dim);
+}
+#rnd .us {
+  font-size: 12px;
+  color: var(--cy);
+}
+#rnd .en {
+  font-size: 12px;
+  color: var(--or);
+}
+#rnd .sc b#scU {
+  color: var(--cy);
+  text-shadow: 0 0 10px rgba(46, 230, 255, 0.5);
+}
+#rnd .sc b#scE {
+  color: var(--or);
+  text-shadow: 0 0 10px rgba(255, 138, 42, 0.5);
+}
+#rnd .ph {
+  font-size: 12px;
+  color: var(--dim);
+  margin-top: 2px;
+}
+#rnd .ph b {
+  font:
+    600 15px 'Chakra Petch',
+    sans-serif;
+  color: var(--ink);
+}
+#rnd.planted .ph b {
+  color: var(--or);
+}
+#act {
+  position: absolute;
+  left: 50%;
+  top: 58%;
+  transform: translateX(-50%);
+  width: 240px;
+  text-align: center;
+}
+#act small {
+  display: block;
+  font-size: 13px;
+  color: var(--hd);
+  margin-bottom: 5px;
+  text-shadow: 0 0 8px rgba(255, 210, 63, 0.5);
+}
+#act .bar {
+  height: 6px;
+  background: rgba(255, 255, 255, 0.1);
+}
+#act .bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--hd);
+  box-shadow: 0 0 8px var(--hd);
+}
+#hint {
+  position: absolute;
+  left: 50%;
+  bottom: 120px;
+  transform: translateX(-50%);
+  font-size: 14px;
+  color: #c9d6ee;
+  text-shadow: 0 1px 3px #000;
+  white-space: nowrap;
+}
+#hint kbd {
+  margin: 0 3px;
+}
+#rend {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  transform: translateX(-50%);
+  text-align: center;
+}
+#rend b {
+  display: block;
+  font:
+    700 44px/1.1 'Chakra Petch',
+    'Zen Kaku Gothic New',
+    sans-serif;
+  color: #fff;
+  text-shadow:
+    0 0 22px var(--cy),
+    0 0 4px var(--cy);
+}
+#rend.lose b {
+  text-shadow:
+    0 0 22px var(--mg),
+    0 0 4px var(--mg);
+}
+#rend span {
+  display: block;
+  margin-top: 8px;
+  font-size: 16px;
+  color: var(--ink);
+}
+.money {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.money small {
+  font-size: 11px;
+  color: var(--dim);
+}
+.money b {
+  font:
+    600 20px 'Chakra Petch',
+    sans-serif;
+  color: var(--hd);
+  text-shadow: 0 0 10px rgba(255, 210, 63, 0.4);
+}
+.card:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  transform: none;
+}
+.card .arm {
+  font:
+    600 28px 'Chakra Petch',
+    sans-serif;
+  color: #9fdcff;
+  padding: 8px 0;
+}

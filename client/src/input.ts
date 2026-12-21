@@ -2,7 +2,7 @@
 import { audio, setVolume } from './audio.ts';
 import { closeBuy, openBuy } from './buy.ts';
 import { cv, resize } from './render.ts';
-import { G, curWeapon, player, sim, stats } from './state.ts';
+import { G, curWeapon, player, sim, stats, world } from './state.ts';
 import { $, clamp, settings, store, type SettingKey } from './util.ts';
 
 export function showOv(msg?: string) {
@@ -103,7 +103,11 @@ export function initInput() {
     }
     if (!G.locked) return;
     G.keys[e.code] = true;
-    if (['Space', 'KeyB', 'KeyT', 'KeyQ', 'KeyR', 'Digit1', 'Digit2', 'KeyC'].includes(e.code))
+    if (
+      ['Space', 'KeyB', 'KeyT', 'KeyQ', 'KeyR', 'Digit1', 'Digit2', 'KeyC', 'KeyF', 'KeyG', 'KeyE'].includes(
+        e.code,
+      )
+    )
       e.preventDefault();
     if (e.repeat) return;
     switch (e.code) {
@@ -119,8 +123,15 @@ export function initInput() {
       case 'KeyR':
         G.pend.reload = true;
         break;
+      case 'KeyG':
+        G.pend.drop = true;
+        break;
+      case 'KeyE':
+        G.pend.pickup = true;
+        break;
       case 'KeyB':
-        openBuy();
+        // 対戦中は購入フェーズの間だけ開ける
+        if (!world.online || world.round?.phase === 'buy') openBuy();
         break;
       case 'KeyT':
         for (const k of Object.keys(stats) as (keyof typeof stats)[]) stats[k] = 0;

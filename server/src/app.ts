@@ -8,7 +8,8 @@ export function createServer() {
     transport: new WebSocketTransport(),
     greet: false,
     rooms: {
-      [ROOM_NAME]: defineRoom(MatchRoom),
+      // 1チームの人数(size)が違う部屋は分ける
+      [ROOM_NAME]: defineRoom(MatchRoom).filterBy(['size']),
     },
   });
 }
