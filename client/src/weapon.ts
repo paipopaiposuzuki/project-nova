@@ -1,145 +1,125 @@
-/** 射撃・リロード・持ち替え・スコープ(試作の fire / weaponUpdate と同じ流れ)。 */
+/**
+ * 射撃と動きの演出。計算(弾数・連射・リロード・反動・弾道)は shared の stepPlayer が行い、
+ * ここは1刻みの結果を見て、音・弾道・手元の反動などを出す(試作の fire / weaponUpdate の演出部分)。
+ */
 import * as THREE from 'three';
 import {
-  BULLET_BOXES,
+  MOVE_DT,
   WEAPONS,
-  applyShotRecoil,
-  damageFor,
-  raycastBoxes,
-  shotDirection,
-  spreadOffset,
-  type WeaponSlot,
+  horizontalSpeed,
+  tracePellet,
+  weaponAt,
+  type HitMsg,
+  type KillMsg,
+  type PlayerSimState,
+  type ShotMsg,
+  type StepEvents,
 } from '@nova/shared';
 import { S } from './audio.ts';
-import { damageDrone, raycastDrones } from './drones.ts';
 import { decal, sparks, sprite, tracer } from './fx.ts';
-import { currentSpread, hitFx, onKill } from './hud.ts';
+import { feedKill, hitFx, killBanner } from './hud.ts';
+import { remoteKilled, remoteMuzzle, remoteName, remoteTargets } from './others.ts';
 import { cam } from './render.ts';
-import { G, curWeapon, stats, wid } from './state.ts';
+import { G, self, stats } from './state.ts';
 import { glow } from './textures.ts';
 import { HDR, V3 } from './util.ts';
-import { buildVM, onFireVM } from './viewmodel.ts';
+import { onFireVM } from './viewmodel.ts';
 
-const RAY_FAR = 300;
-
-function fire() {
-  const id = wid();
-  const w = WEAPONS[id];
-  G.ammo[id]--;
-  stats.shots++;
-  cam.updateMatrixWorld();
-  const s = currentSpread(w);
-  const origin = cam.position.clone();
-  const mz = V3(0.17, -0.13, -0.9).applyMatrix4(cam.matrixWorld);
-  let hit = false;
-  let head = false;
-  let dmg = 0;
-  let killed = false;
-  let hp: THREE.Vector3 | null = null;
-  for (let i = 0; i < (w.pellets || 1); i++) {
-    const off = spreadOffset(Math.random, s);
-    const d = shotDirection(cam.rotation.y, cam.rotation.x, off.x, off.y);
-    const dir = V3(d.x, d.y, d.z);
-    const wh = raycastBoxes(origin, d, BULLET_BOXES, RAY_FAR);
-    const dh = raycastDrones(origin, d, wh ? wh.t : RAY_FAR);
-    const t = dh ? dh.t : wh ? wh.t : 150;
-    const end = origin.clone().addScaledVector(dir, t);
-    if (i < 4) tracer(mz, end);
-    if (dh) {
-      const isHead = dh.part === 'head';
-      const d2 = damageFor(w, dh.part, dh.t);
-      dmg += d2;
-      hit = true;
-      if (isHead) head = true;
-      hp = end;
-      if (damageDrone(dh.drone, d2, end, isHead, dir)) {
-        killed = true;
-        stats.kills++;
-      }
-    } else if (wh) {
-      const n = V3(wh.normal.x, wh.normal.y, wh.normal.z);
-      decal(end, n);
-      sparks.emit(end.clone().addScaledVector(n, 0.02), 6, HDR(1.2, 3, 4), 3, n, 0.3);
-      sprite(end.clone().addScaledVector(n, 0.03), glow, HDR(2, 3.5, 4), 0.35, 0.12);
-    }
+/** 自分の1刻みの結果を演出する(巻き戻しの再計算では呼ばない) */
+export function presentLocalStep(ev: StepEvents, s: PlayerSimState) {
+  if (ev.landed) {
+    S.land();
+    G.shake += 0.01;
   }
-  if (hit) stats.hits++;
-  if (head) stats.heads++;
-  applyShotRecoil(G.recoil, w, Math.random);
-  G.shake += w.shake;
-  G.fovKick += w.slot === 1 && !w.auto ? 1.2 : 0.25;
-  G.vmKick = 1;
-  G.flashT = 0.05;
-  G.fireT = 0;
-  onFireVM();
-  S.shot(w);
-  if (hit) hitFx(dmg, head, killed, hp);
-  if (killed) onKill(w, head);
-}
-
-export function startReload() {
-  const id = wid();
-  const w = WEAPONS[id];
-  if (G.reloading > 0 || G.ammo[id] >= w.mag) return;
-  G.reloading = w.reload;
-  G.rStage = 0;
-  G.scoped = false;
-  S.click(1800);
-}
-
-export function switchTo(slot: WeaponSlot) {
-  if (slot === G.cur || !G.loadout[slot]) return;
-  G.last = G.cur;
-  G.cur = slot;
-  G.reloading = 0;
-  G.scoped = false;
-  G.swapT = curWeapon().swap;
-  buildVM();
-  S.swap();
-}
-
-export function toggleScope() {
-  const w = curWeapon();
-  if (w.scope && G.swapT <= 0 && G.reloading <= 0) {
-    G.scoped = !G.scoped;
-    S.scope();
+  const hs = horizontalSpeed(s);
+  if (s.ground && hs > 4.5) {
+    G.stepD += hs * MOVE_DT;
+    if (G.stepD > 2.3) {
+      G.stepD = 0;
+      S.step();
+    }
+  } else G.stepD = 1.6;
+  if (ev.swapped) S.swap();
+  if (ev.reloadStarted) S.click(1800);
+  if (ev.reloadStage === 1) S.click(2200);
+  if (ev.reloadStage === 2) S.click(3200);
+  if (ev.reloadStage === 3) {
+    S.click(1500);
+    S.click(2600, 0.07);
+  }
+  if (ev.scopeToggled) S.scope();
+  if (ev.shot) {
+    const w = WEAPONS[ev.shot.weapon];
+    stats.shots++;
+    cam.updateMatrixWorld();
+    const mz = V3(0.17, -0.13, -0.9).applyMatrix4(cam.matrixWorld);
+    const targets = remoteTargets();
+    ev.shot.dirs.forEach((d, i) => {
+      const r = tracePellet(ev.shot!.origin, d, targets);
+      const end = V3(
+        ev.shot!.origin.x + d.x * r.t,
+        ev.shot!.origin.y + d.y * r.t,
+        ev.shot!.origin.z + d.z * r.t,
+      );
+      if (i < 4) tracer(mz, end);
+      if (r.normal) impact(end, V3(r.normal.x, r.normal.y, r.normal.z));
+    });
+    G.shake += w.shake;
+    G.fovKick += w.slot === 1 && !w.auto ? 1.2 : 0.25;
+    G.vmKick = 1;
+    G.flashT = 0.05;
+    G.fireT = 0;
+    onFireVM();
+    S.shot(w);
   }
 }
 
-export function weaponUpdate(dt: number) {
-  const id = wid();
-  const w = WEAPONS[id];
-  G.fireCd -= dt;
-  G.swapT -= dt;
-  if (G.reloading > 0) {
-    G.reloading -= dt;
-    const f = 1 - G.reloading / w.reload;
-    if (G.rStage === 0 && f > 0.25) {
-      G.rStage = 1;
-      S.click(2200);
-    }
-    if (G.rStage === 1 && f > 0.68) {
-      G.rStage = 2;
-      S.click(3200);
-    }
-    if (G.rStage === 2 && f > 0.9) {
-      G.rStage = 3;
-      S.click(1500);
-      S.click(2600, 0.07);
-    }
-    if (G.reloading <= 0) {
-      G.reloading = 0;
-      G.ammo[id] = w.mag;
-    }
+/** 壁や床への着弾(試作と同じ:弾痕・火花・光) */
+function impact(p: THREE.Vector3, n: THREE.Vector3) {
+  decal(p, n);
+  sparks.emit(p.clone().addScaledVector(n, 0.02), 6, HDR(1.2, 3, 4), 3, n, 0.3);
+  sprite(p.clone().addScaledVector(n, 0.03), glow, HDR(2, 3.5, 4), 0.35, 0.12);
+}
+
+/** 他の人の射撃を受け取った数(自動テスト用) */
+export const remoteShotCount = { n: 0 };
+
+/** 他の人が撃った:弾道と音(遠いほど小さく) */
+export function presentRemoteShot(m: ShotMsg) {
+  remoteShotCount.n++;
+  const id = weaponAt(m.w);
+  if (!id) return;
+  const from = remoteMuzzle(m.id) ?? V3(...m.o);
+  for (const e of m.e) {
+    const end = V3(...e);
+    tracer(from, end);
+    sparks.emit(end, 4, HDR(1.2, 3, 4), 2.5, null, 0.3);
   }
-  if (G.mouseDown && G.fireCd <= 0 && G.reloading <= 0 && G.swapT <= 0) {
-    if (G.ammo[id] > 0) {
-      fire();
-      G.fireCd = 1 / w.rate;
-      if (!w.auto) G.mouseDown = false;
-    } else {
-      startReload();
-      G.mouseDown = false;
-    }
+  const dist = from.distanceTo(cam.position);
+  S.shot(WEAPONS[id], Math.max(0.12, Math.min(1, 8 / Math.max(1, dist))));
+}
+
+/** サーバーが命中を確かめた */
+export function onHitConfirm(m: HitMsg) {
+  stats.hits++;
+  if (m.head) stats.heads++;
+  hitFx(m.dmg, m.head, m.kill, V3(...m.at));
+}
+
+/** 誰かが倒された(全員に届く) */
+export function onKillMsg(m: KillMsg, myId: string) {
+  const id = weaponAt(m.w);
+  const w = id ? WEAPONS[id] : null;
+  const killer = m.killer === myId ? 'あなた' : remoteName(m.killer);
+  const victim = m.victim === myId ? 'あなた' : remoteName(m.victim);
+  feedKill(killer, w?.name ?? '', victim, m.head, m.killer === myId);
+  if (m.killer === myId) {
+    stats.kills++;
+    killBanner(m.head);
+  }
+  if (m.victim !== myId) remoteKilled(m.victim);
+  else {
+    self.alive = false;
+    G.mouseDown = false;
   }
 }

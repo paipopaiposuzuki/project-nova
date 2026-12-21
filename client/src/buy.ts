@@ -1,11 +1,11 @@
 /** 購入画面(試作と同じ。お金と購入フェーズはフェーズ3で入れる)。 */
 import * as THREE from 'three';
 import { WEAPONS, WEAPON_IDS, type WeaponId } from '@nova/shared';
-import { S } from './audio.ts';
 import { lock } from './input.ts';
-import { G } from './state.ts';
+import { buyWeapon } from './session.ts';
+import { G, sim } from './state.ts';
 import { $, V3, clamp } from './util.ts';
-import { buildGun, buildVM } from './viewmodel.ts';
+import { buildGun } from './viewmodel.ts';
 
 let thumbs: Partial<Record<WeaponId, string>> = {};
 
@@ -60,7 +60,7 @@ function renderCards() {
     $('cards' + slot).innerHTML = WEAPON_IDS.filter((k) => WEAPONS[k].slot === slot)
       .map((k) => {
         const w = WEAPONS[k];
-        const eq = G.loadout[w.slot] === k;
+        const eq = (w.slot === 1 ? sim().w1 : sim().w2) === WEAPON_IDS.indexOf(k);
         const bars: [string, number][] = [
           ['威力', (w.body * (w.pellets || 1)) / 150],
           ['連射', w.rate / 13],
@@ -86,20 +86,9 @@ for (const slot of [1, 2] as const)
     const b = (e.target as HTMLElement).closest<HTMLElement>('.card');
     if (!b) return;
     const k = b.dataset.k as WeaponId;
-    const w = WEAPONS[k];
-    G.loadout[w.slot] = k;
-    G.ammo[k] = w.mag;
-    if (G.cur !== w.slot) {
-      G.last = G.cur;
-      G.cur = w.slot;
-    }
-    G.reloading = 0;
-    G.scoped = false;
-    G.swapT = w.swap;
-    buildVM();
+    buyWeapon(k);
     closeBuy();
     lock();
-    S.swap();
   });
 $('bclose').addEventListener('click', () => {
   closeBuy();

@@ -4,10 +4,10 @@
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { WEAPONS, type WeaponId } from '@nova/shared';
+import { WEAPONS, ammoOf, type WeaponId } from '@nova/shared';
 import { addCasing } from './fx.ts';
 import { vmScene } from './render.ts';
-import { G, curWeapon, player, wid } from './state.ts';
+import { G, curWeapon, sim, wid } from './state.ts';
 import { ctx2d, mkCanvas, starTex, toTex } from './textures.ts';
 import { HDR, V3, clamp, rnd } from './util.ts';
 
@@ -460,6 +460,7 @@ const dispG = ctx2d(dispC);
 const dispT = toTex(dispC, false);
 const dispMat = new THREE.MeshBasicMaterial({ map: dispT, color: HDR(1.6, 1.6, 1.6) });
 let gunInfo: GunInfo | null = null;
+let shownId: WeaponId | null = null;
 let dispVal = -1;
 
 function drawDisp(n: number, max: number) {
@@ -495,6 +496,7 @@ export function buildVM() {
   flash.scale.setScalar(WEAPONS[id].slot === 2 ? 0.14 : id === 'shotgun' || id === 'sniper' ? 0.3 : 0.2);
   info.g.add(flash);
   gunInfo = info;
+  shownId = id;
   dispVal = -1;
   G.fireT = 9;
 }
@@ -521,15 +523,17 @@ function animGun(dt: number) {
   G.fireT += dt;
   const fireT = G.fireT;
   const kick = Math.max(0, 1 - fireT / Math.min(0.075, 0.7 / w.rate));
-  const rf = G.reloading > 0 ? 1 - G.reloading / w.reload : -1;
+  const s = sim();
+  const ammo = ammoOf(s);
+  const rf = s.reloading > 0 ? 1 - s.reloading / w.reload : -1;
   const pull = rf > 0.82 && rf < 0.97 ? Math.sin(((rf - 0.82) / 0.15) * Math.PI) : 0;
   if (a.bolt) a.bolt.o.position.copy(a.bolt.base).addScaledVector(a.bolt.d!, Math.max(kick, pull * 1.4));
   if (a.slide) {
-    const locked = G.ammo[id] === 0 && G.reloading <= 0;
+    const locked = ammo === 0 && s.reloading <= 0;
     const back = rf >= 0 ? (rf < 0.88 ? 1 : 1 - (rf - 0.88) / 0.12) : 0;
     a.slide.o.position
       .copy(a.slide.base)
-      .addScaledVector(a.slide.d!, locked ? 1 : Math.max(kick, G.ammo[id] === 0 ? back : 0));
+      .addScaledVector(a.slide.d!, locked ? 1 : Math.max(kick, ammo === 0 ? back : 0));
   }
   if (a.pump) {
     let p = fireT > 0.1 && fireT < 0.46 ? Math.sin(((fireT - 0.1) / 0.36) * Math.PI) : 0;
@@ -573,15 +577,17 @@ function animGun(dt: number) {
 
 /** 毎フレーム:揺れ・反動・持ち替え・リロードの姿勢と可動部 */
 export function updateViewmodel(dt: number) {
+  // 持っている武器が変わったら(持ち替え・購入・サーバーの訂正)作り直す
+  if (wid() !== shownId) buildVM();
   const w = curWeapon();
-  const m = player.move;
+  const m = sim();
   const hs = Math.hypot(m.vx, m.vz);
   if (m.ground) G.bobT += dt * hs * 1.6;
   G.vmKick = Math.max(0, G.vmKick - dt * 9);
   G.swayX *= Math.exp(-dt * 8);
   G.swayY *= Math.exp(-dt * 8);
-  const rl = G.reloading > 0 ? Math.sin(clamp((w.reload - G.reloading) / w.reload, 0, 1) * Math.PI) : 0;
-  const sw = G.swapT > 0 ? G.swapT / w.swap : 0;
+  const rl = m.reloading > 0 ? Math.sin(clamp((w.reload - m.reloading) / w.reload, 0, 1) * Math.PI) : 0;
+  const sw = m.swapT > 0 ? m.swapT / w.swap : 0;
   const bob = Math.min(1, hs / 4);
   const br = Math.sin(G.time * 1.6) * 0.002;
   const base = VMB[w.slot];
@@ -596,7 +602,7 @@ export function updateViewmodel(dt: number) {
   vmFlashL.intensity = G.flashT > 0 ? 6 : 0;
   if (gunInfo) vmFlashL.position.set(base[0], base[1] + 0.05, base[2] - gunInfo.muzzle);
   animGun(dt);
-  const n = G.ammo[wid()];
+  const n = ammoOf(m);
   if (n !== dispVal) {
     dispVal = n;
     drawDisp(n, w.mag);

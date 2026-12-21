@@ -65,31 +65,32 @@ export function damageFor(w: WeaponDef, part: HitPart, distance: number): number
 /** 反動の状態。撃つと増え、撃つのをやめると戻る */
 export interface RecoilState {
   /** 上向きのずれ(ラジアン) */
-  pitch: number;
+  recP: number;
   /** 横のずれ(ラジアン) */
-  yaw: number;
+  recY: number;
+  /** 連射の数 */
   spray: number;
   /** 最後に撃ってからの秒数 */
-  idle: number;
+  sprayIdle: number;
 }
 
-export const createRecoil = (): RecoilState => ({ pitch: 0, yaw: 0, spray: 0, idle: 1 });
+export const createRecoil = (): RecoilState => ({ recP: 0, recY: 0, spray: 0, sprayIdle: 1 });
 
 /** 撃った瞬間に呼ぶ(ぶれの計算のあと) */
 export function applyShotRecoil(r: RecoilState, w: WeaponDef, rng: Rng) {
   r.spray++;
-  r.idle = 0;
-  r.pitch += w.kick * (1 + Math.min(r.spray, 8) * 0.12);
-  r.yaw += (rng() - 0.5) * w.kick * (r.spray > 4 ? 0.9 : 0.25);
+  r.sprayIdle = 0;
+  r.recP += w.kick * (1 + Math.min(r.spray, 8) * 0.12);
+  r.recY += (rng() - 0.5) * w.kick * (r.spray > 4 ? 0.9 : 0.25);
 }
 
-/** 毎フレーム呼ぶ。撃つのをやめると 0.12 秒後から照準が戻り、0.3 秒後から連射数が減る */
+/** 刻みごとに呼ぶ。撃つのをやめると 0.12 秒後から照準が戻り、0.3 秒後から連射数が減る */
 export function recoverRecoil(r: RecoilState, dt: number) {
-  r.idle += dt;
-  if (r.idle > 0.12) {
+  r.sprayIdle += dt;
+  if (r.sprayIdle > 0.12) {
     const d = Math.exp(-dt * 7);
-    r.pitch *= d;
-    r.yaw *= d;
+    r.recP *= d;
+    r.recY *= d;
   }
-  if (r.idle > 0.3) r.spray = Math.max(0, r.spray - dt * 15);
+  if (r.sprayIdle > 0.3) r.spray = Math.max(0, r.spray - dt * 15);
 }

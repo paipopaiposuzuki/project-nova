@@ -119,13 +119,14 @@ function tn({ type = 'sine', f = 440, f2, dur = 0.1, vol = 0.2, wet = 0, delay =
 }
 
 export const S = {
-  shot(w: WeaponDef) {
-    nz({ type: 'highpass', f: 4000, dur: 0.015, vol: 0.5 });
-    nz({ f: w.snd * 1.6, f2: w.snd * 0.45, q: 0.7, dur: w.sl, vol: 0.8, wet: 0.45 });
-    tn({ f: w.slot === 2 ? 190 : 150, f2: 38, dur: 0.16 + w.sl * 0.3, vol: 0.7 });
-    tn({ type: 'square', f: 2400, f2: 1200, dur: 0.02, vol: 0.04 });
+  /** k は音量の倍率(他の人の射撃は距離で小さくする) */
+  shot(w: WeaponDef, k = 1) {
+    nz({ type: 'highpass', f: 4000, dur: 0.015, vol: 0.5 * k });
+    nz({ f: w.snd * 1.6, f2: w.snd * 0.45, q: 0.7, dur: w.sl, vol: 0.8 * k, wet: 0.45 });
+    tn({ f: w.slot === 2 ? 190 : 150, f2: 38, dur: 0.16 + w.sl * 0.3, vol: 0.7 * k });
+    tn({ type: 'square', f: 2400, f2: 1200, dur: 0.02, vol: 0.04 * k });
     if (w.id === 'sniper' || w.id === 'shotgun')
-      nz({ type: 'lowpass', f: 400, dur: 0.5, vol: 0.25, wet: 0.6, delay: 0.02 });
+      nz({ type: 'lowpass', f: 400, dur: 0.5, vol: 0.25 * k, wet: 0.6, delay: 0.02 });
   },
   step() {
     nz({ type: 'lowpass', f: 420, dur: 0.07, vol: 0.2, wet: 0.08 });

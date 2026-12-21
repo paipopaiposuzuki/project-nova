@@ -77,13 +77,13 @@ describe('recoil', () => {
     const r = createRecoil();
     for (let i = 0; i < 5; i++) applyShotRecoil(r, WEAPONS.rifle, () => 0.5);
     expect(r.spray).toBe(5);
-    expect(r.pitch).toBeGreaterThan(0.07);
-    expect(r.yaw).toBe(0);
-    const p = r.pitch;
+    expect(r.recP).toBeGreaterThan(0.07);
+    expect(r.recY).toBe(0);
+    const p = r.recP;
     recoverRecoil(r, 0.1);
-    expect(r.pitch).toBe(p);
+    expect(r.recP).toBe(p);
     for (let i = 0; i < 60; i++) recoverRecoil(r, 1 / 60);
-    expect(r.pitch).toBeLessThan(p * 0.01 + 0.01);
+    expect(r.recP).toBeLessThan(p * 0.01 + 0.01);
     expect(r.spray).toBe(0);
   });
 });
@@ -100,5 +100,9 @@ describe('rayHitbox', () => {
   });
   it('横を通ると外れる', () => {
     expect(rayHitbox({ x: 0.5, y: 1, z: 10 }, { x: 0, y: 0, z: -1 }, feet, 100)).toBeNull();
+  });
+  it('しゃがむと頭が0.5m下がる', () => {
+    expect(rayHitbox({ x: 0, y: 1.64, z: 10 }, { x: 0, y: 0, z: -1 }, feet, 100, 1)).toBeNull();
+    expect(rayHitbox({ x: 0, y: 1.14, z: 10 }, { x: 0, y: 0, z: -1 }, feet, 100, 1)?.part).toBe('head');
   });
 });

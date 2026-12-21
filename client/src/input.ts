@@ -1,11 +1,9 @@
 /** 入力:ポインターロック・マウス・キー・設定画面(試作と同じ)。 */
-import type { MoveInput } from '@nova/shared';
 import { audio, setVolume } from './audio.ts';
 import { closeBuy, openBuy } from './buy.ts';
 import { cv, resize } from './render.ts';
-import { G, curWeapon, player, stats } from './state.ts';
+import { G, curWeapon, player, sim, stats } from './state.ts';
 import { $, clamp, settings, store, type SettingKey } from './util.ts';
-import { startReload, switchTo, toggleScope } from './weapon.ts';
 
 export function showOv(msg?: string) {
   $('ov').hidden = false;
@@ -22,19 +20,6 @@ export function lock() {
   } catch {
     /* 対応していないブラウザ */
   }
-}
-
-/** 今押されているキーから移動の入力を作る */
-export function moveInput(): MoveInput {
-  const k = G.keys;
-  return {
-    forward: (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0),
-    strafe: (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0),
-    jump: !!k.Space,
-    crouch: !!k.KeyC,
-    walk: !!(k.ShiftLeft || k.ShiftRight),
-    yaw: player.yaw,
-  };
 }
 
 function clearKeys() {
@@ -89,7 +74,7 @@ export function initInput() {
     const mxv = clamp(e.movementX, -400, 400);
     const myv = clamp(e.movementY, -400, 400);
     const w = curWeapon();
-    const k = 0.0022 * settings.sens * (G.scoped && w.zoom ? w.zoom / settings.fov : 1);
+    const k = 0.0022 * settings.sens * (sim().scoped && w.zoom ? w.zoom / settings.fov : 1);
     player.yaw -= mxv * k;
     player.pitch = clamp(player.pitch - myv * k, -1.5, 1.5);
     G.swayX = clamp(G.swayX - mxv * 0.00012, -0.03, 0.03);
@@ -97,8 +82,12 @@ export function initInput() {
   });
   cv.addEventListener('mousedown', (e) => {
     if (!G.locked) return;
-    if (e.button === 0) G.mouseDown = true;
-    if (e.button === 2) toggleScope();
+    if (e.button === 0) {
+      G.mouseDown = true;
+      // 1刻みより短いクリックでも1発は撃てるよう、次の入力まで覚えておく
+      G.pend.fire = true;
+    }
+    if (e.button === 2) G.pend.scope = true;
   });
   addEventListener('mouseup', (e) => {
     if (e.button === 0) G.mouseDown = false;
@@ -119,16 +108,16 @@ export function initInput() {
     if (e.repeat) return;
     switch (e.code) {
       case 'Digit1':
-        switchTo(1);
+        G.pend.slot = 1;
         break;
       case 'Digit2':
-        switchTo(2);
+        G.pend.slot = 2;
         break;
       case 'KeyQ':
-        switchTo(G.last);
+        G.pend.slot = 3;
         break;
       case 'KeyR':
-        startReload();
+        G.pend.reload = true;
         break;
       case 'KeyB':
         openBuy();

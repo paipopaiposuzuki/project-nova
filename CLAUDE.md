@@ -10,27 +10,31 @@
   - `src/map.ts` マップの箱(WALLS / CRATES / 柱 / 梁)、設置場所、出現位置
   - `src/movement.ts` 移動(固定刻み `MOVE_DT`)/ `src/combat.ts` ぶれ・反動・弾の向き・ダメージ
   - `src/collision.ts` 箱の重なりとレイキャスト / `src/hitbox.ts` 体の当たり形状
+  - `src/playersim.ts` 1刻みの計算(移動+武器、`stepPlayer`)と入力の形 / `src/shots.ts` 弾の当たり先 / `src/rng.ts` 種つき乱数
 - `server/` — Colyseus 0.18(`@colyseus/core` + `@colyseus/ws-transport`)。`tsx` で TS を直接実行
   - `src/app.ts` サーバー定義(テストでも使う) / `src/rooms/` ルームと状態(`@colyseus/schema` 5 のデコレーター)
+  - `PlayerState` のフィールド名は shared の `PlayerSimState` と同じにしてある(サーバーは直接 `stepPlayer` に渡し、クライアントは同じ名前で照合する)
+  - 環境変数:`COLYSEUS_LATENCY`(往復ms の遅延を模擬)、`NOVA_DEBUG=1`(テスト用の瞬間移動・回復を許可)、`NOVA_DEBUG_REWIND=1`(巻き戻し量をログに出す)
 - `client/` — Vite + TypeScript + Three.js r160、`@colyseus/sdk` 0.18。試作を分割したもの
   - `render.ts` 描画の土台 / `textures.ts` / `world.ts` 空・街・マップの見た目 / `viewmodel.ts` 手元の武器と腕
-  - `drones.ts` 訓練ドローン / `fx.ts` 効果 / `audio.ts` 音 / `hud.ts` 画面表示 / `buy.ts` 購入画面
-  - `state.ts` 状態 / `input.ts` 入力 / `weapon.ts` 射撃 / `net.ts` 接続 / `main.ts` 起動と毎フレーム
-  - 開発中(`npm run dev`)は `window.__nova` から状態を読める(自動テスト用)
+  - `drones.ts` ドローンの体(他プレイヤーに流用)/ `others.ts` 他プレイヤーの表示 / `fx.ts` 効果 / `audio.ts` 音 / `hud.ts` 画面表示 / `buy.ts` 購入画面
+  - `state.ts` 状態 / `input.ts` 入力 / `session.ts` 接続・予測・入力の送信(オフライン時は手元で計算)/ `weapon.ts` 射撃と動きの演出 / `main.ts` 起動と毎フレーム
+  - 開発中(`npm run dev`)は `window.__nova` から状態を読める。`?render=0` で描画を止められる(自動テスト用)
 - `reference/nova-prototype.html` — 試作。見た目・武器モデル・演出・HUD は確定。分割して流用し、作り直さない
-- `e2e/two-clients.mjs` — サーバーとクライアントを起動し、ヘッドレスブラウザ2つで接続を確かめる
+- `e2e/run.mjs` — 往復200msの遅延を模擬したサーバーとクライアントを起動し、ヘッドレスブラウザ2つで接続・予測・撃ち合い・巻き戻し判定・購入を確かめる(`e2e/duel-lib.mjs` は道具)
 
 ## コマンド
 
 - `npm run dev` — サーバー(ws://localhost:2567)とクライアント(http://localhost:5173)を同時に起動
 - `npm run check` — lint + 整形チェック + 型チェック + 単体テスト(コミット前に通す)
 - `npm test` / `npm run typecheck` / `npm run lint` / `npm run format`
-- `npm run e2e` — 2クライアント接続の動作確認(ポート 2567 と 5173 を使う)
+- `npm run e2e` — 2クライアントの動作確認(ポート 2567 と 5173 を使う。`LATENCY=0` などで遅延を変えられる)
 
 ## 決まりごと
 
 - 試作のコードは作り直さず移す。見た目・手触りを変える修正は、試作と比べてから入れる
-- Playwright でポインターロック中にマウスボタンを押すと大きな移動量が入り視点が回る。テストでは `window.__nova.G.mouseDown` を直接操作する
+- Playwright でポインターロック中にマウスボタンを押すと大きな移動量が入り視点が回る。テストでは `window.__nova.G.mouseDown` / `G.pend.fire` を直接操作する
+- ヘッドレスのソフトウェア描画は1秒に数フレームしか出ず、照準や往復時間がずれる。撃ち合いの確認は `?render=0` と `debug.hooks.beforeCommand`(入力を作る直前に照準を合わせる)を使う
 - 武器・経済の数値は勝手に変えない。変えたいときは理由を添えて提案する
 - 権威サーバー方式。クライアントが送るのは入力だけ。位置・命中・所持金・ラウンドはサーバーが決める
 - `shared/` の計算(移動・ぶれ・ダメージ・経済・ラウンド進行)には単体テストを書く

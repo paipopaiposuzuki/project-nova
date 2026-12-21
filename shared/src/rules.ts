@@ -44,3 +44,6 @@ export const UTILITY = {
   smoke: { diameter: 6, duration: 15 },
   flash: { fuse: 1, maxBlind: 2 },
 } as const;
+
+/** フェーズ2の仮ルール:倒されてから復活するまでの秒数(フェーズ3でラウンド制に置き換える) */
+export const RESPAWN_SEC = 3;

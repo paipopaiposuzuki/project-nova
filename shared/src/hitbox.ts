@@ -10,12 +10,29 @@ export const HITBOX = {
   head: { y: 1.64, radius: 0.17 },
 } as const;
 
-/** 足元が feet の体へのレイ。頭と胴の近いほう */
-export function rayHitbox(o: Vec3, d: Vec3, feet: Vec3, far: number): { t: number; part: HitPart } | null {
+/** しゃがむと縮む高さ(movement の BODY.crouchDrop と同じ) */
+const CROUCH_DROP = 0.5;
+
+/** 足元が feet の体へのレイ。頭と胴の近いほう。cr はしゃがみ具合(0〜1)で、頭は下がり胴は縮む */
+export function rayHitbox(
+  o: Vec3,
+  d: Vec3,
+  feet: Vec3,
+  far: number,
+  cr = 0,
+): { t: number; part: HitPart } | null {
   const b = HITBOX.body;
   const h = HITBOX.head;
-  const tb = rayCapsule(o, d, { x: feet.x, y: feet.y + b.y, z: feet.z }, b.radius, b.halfLen, far);
-  const th = raySphere(o, d, { x: feet.x, y: feet.y + h.y, z: feet.z }, h.radius, far);
+  const drop = CROUCH_DROP * cr;
+  const tb = rayCapsule(
+    o,
+    d,
+    { x: feet.x, y: feet.y + b.y - drop / 2, z: feet.z },
+    b.radius,
+    b.halfLen - drop / 2,
+    far,
+  );
+  const th = raySphere(o, d, { x: feet.x, y: feet.y + h.y - drop, z: feet.z }, h.radius, far);
   if (th !== null && (tb === null || th <= tb)) return { t: th, part: 'head' };
   if (tb !== null) return { t: tb, part: 'body' };
   return null;

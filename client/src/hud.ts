@@ -1,14 +1,27 @@
 /** 画面表示:照準・命中表示・撃破表示・コンパス・ミニマップ・弾数。試作と同じ。 */
 import * as THREE from 'three';
-import { CRATES, SITES, WALLS, WEAPONS, spreadFor, type WeaponDef } from '@nova/shared';
+import {
+  CRATES,
+  PLAYER,
+  SITES,
+  WALLS,
+  ammoOf,
+  horizontalSpeed,
+  spreadFor,
+  type WeaponDef,
+} from '@nova/shared';
 import { S } from './audio.ts';
-import { drones } from './drones.ts';
+import { allies } from './others.ts';
 import { cam } from './render.ts';
-import { G, curWeapon, player, stats, wid } from './state.ts';
+import { G, curWeapon, loadoutName, player, self, sim, stats } from './state.ts';
 import { ctx2d, mkCanvas } from './textures.ts';
 import { $, rnd } from './util.ts';
 
 const ids = [
+  'hpN',
+  'arN',
+  'hpSeg',
+  'arSeg',
   'hm',
   'mag',
   'res',
@@ -76,7 +89,8 @@ export function hitFx(d: number, head: boolean, kill: boolean, p: THREE.Vector3 
   if (p) worldNum(p, String(d), head ? '#ffd23f' : '#ffffff', head);
   S.hit(head);
 }
-export function onKill(w: WeaponDef, head: boolean, victim = '訓練ドローン') {
+/** 自分が倒したときの表示 */
+export function killBanner(head: boolean) {
   S.kill();
   G.streak = G.playT - G.lastKill < 3 ? G.streak + 1 : 1;
   G.lastKill = G.playT;
@@ -85,10 +99,25 @@ export function onKill(w: WeaponDef, head: boolean, victim = '訓練ドローン
   E.banner.classList.remove('on');
   void E.banner.offsetWidth;
   E.banner.classList.add('on');
+}
+
+/** 倒されたときの表示 */
+export function deathBanner(sec: number) {
+  E.banT.textContent = '倒されました';
+  E.banS.textContent = `${sec}秒後に復活`;
+  E.banner.classList.remove('on');
+  void E.banner.offsetWidth;
+  E.banner.classList.add('on');
+}
+
+/** 右上の撃破ログ:「倒した人 [武器] ▸ 倒された人」 */
+export function feedKill(killer: string, weapon: string, victim: string, head: boolean, mine: boolean) {
   const d = document.createElement('div');
-  d.innerHTML = `<em></em><span></span>${head ? '<svg viewBox="0 0 16 16"><circle cx="8" cy="7" r="5"/><rect x="5" y="11" width="6" height="3"/></svg>' : ''}`;
-  d.firstChild!.textContent = w.name;
-  d.children[1]!.textContent = `▸ ${victim}`;
+  d.innerHTML = `<span></span><em></em><span></span>${head ? '<svg viewBox="0 0 16 16"><circle cx="8" cy="7" r="5"/><rect x="5" y="11" width="6" height="3"/></svg>' : ''}`;
+  d.children[0]!.textContent = killer;
+  d.children[1]!.textContent = weapon;
+  d.children[2]!.textContent = `▸ ${victim}`;
+  if (mine) d.style.borderRightColor = 'var(--cy)';
   E.feed.prepend(d);
   while (E.feed.children.length > 5) E.feed.lastChild!.remove();
   setTimeout(() => d.remove(), 4000);
@@ -131,15 +160,15 @@ const mmStatic = mkCanvas(360);
 export function drawMinimap() {
   const g = ctx2d(mmc);
   g.drawImage(mmStatic, 0, 0);
-  g.fillStyle = '#ff8a2a';
-  g.shadowColor = '#ff8a2a';
+  // 味方だけ表示する(敵は見えている時だけにしたいので、フェーズ5まで出さない)
+  g.fillStyle = '#2ee6ff';
+  g.shadowColor = '#2ee6ff';
   g.shadowBlur = 8;
-  for (const t of drones)
-    if (!t.dead) {
-      g.beginPath();
-      g.arc(mx(t.root.position.x), mz(t.root.position.z), 6, 0, 7);
-      g.fill();
-    }
+  for (const a of allies()) {
+    g.beginPath();
+    g.arc(mx(a.x), mz(a.z), 6, 0, 7);
+    g.fill();
+  }
   g.shadowBlur = 0;
   const px = mx(cam.position.x);
   const pz = mz(cam.position.z);
@@ -172,21 +201,21 @@ export function drawMinimap() {
 
 /** 今のぶれ(照準の広がりと射撃で共通) */
 export function currentSpread(w: WeaponDef) {
-  const m = player.move;
+  const s = sim();
   return spreadFor(w, {
-    speed: Math.hypot(m.vx, m.vz),
-    ground: m.ground,
-    crouch: m.cr,
-    scoped: G.scoped,
-    spray: G.recoil.spray,
+    speed: horizontalSpeed(s),
+    ground: s.ground,
+    crouch: s.cr,
+    scoped: s.scoped,
+    spray: s.spray,
   });
 }
 
 let tickKey = '';
 export function hud() {
-  const id = wid();
+  const s = sim();
   const w = curWeapon();
-  const n = G.ammo[id];
+  const n = ammoOf(s);
   set('mag', n);
   set('res', '/ ' + w.mag);
   E.mag.classList.toggle('low', n / w.mag < 0.3);
@@ -197,20 +226,24 @@ export function hud() {
       '',
     );
   }
-  set('rl', G.reloading > 0 ? 'リロード中' : n === 0 ? 'R でリロード' : '');
-  E.rlfill.style.width = G.reloading > 0 ? ((1 - G.reloading / w.reload) * 100).toFixed(1) + '%' : '0';
-  set('sl1', '1 ' + WEAPONS[G.loadout[1]].name);
-  set('sl2', '2 ' + WEAPONS[G.loadout[2]].name);
-  E.sl1.classList.toggle('on', G.cur === 1);
-  E.sl2.classList.toggle('on', G.cur === 2);
+  set('rl', s.reloading > 0 ? 'リロード中' : n === 0 ? 'R でリロード' : '');
+  E.rlfill.style.width = s.reloading > 0 ? ((1 - s.reloading / w.reload) * 100).toFixed(1) + '%' : '0';
+  set('sl1', '1 ' + loadoutName(1));
+  set('sl2', '2 ' + loadoutName(2));
+  E.sl1.classList.toggle('on', s.cur === 1);
+  E.sl2.classList.toggle('on', s.cur === 2);
+  set('hpN', self.hp);
+  set('arN', self.armor);
+  E.hpSeg.style.width = (self.hp / PLAYER.maxHp) * 100 + '%';
+  E.arSeg.style.width = (self.armor / PLAYER.maxArmor) * 100 + '%';
   set('sShots', stats.shots);
   set('sAcc', stats.shots ? Math.round((stats.hits / stats.shots) * 100) + '%' : '-');
   set('sHs', stats.hits ? Math.round((stats.heads / stats.hits) * 100) + '%' : '-');
   set('sKills', stats.kills);
   const px = (Math.tan(currentSpread(w)) * (innerHeight / 2)) / Math.tan((cam.fov * Math.PI) / 360);
   E.ch.style.setProperty('--g', (3 + Math.min(px, 140)).toFixed(1) + 'px');
-  E.ch.style.display = G.scoped ? 'none' : '';
-  E.scope.style.display = G.scoped ? 'block' : 'none';
+  E.ch.style.display = s.scoped || !self.alive ? 'none' : '';
+  E.scope.style.display = s.scoped && self.alive ? 'block' : 'none';
   const hd = ((((-player.yaw * 180) / Math.PI) % 360) + 360) % 360;
   E.cstrip.style.transform = `translateX(${(E.cstrip.parentElement!.clientWidth / 2 - (hd + 180) * 4).toFixed(1)}px)`;
   const sec = Math.floor(G.playT);

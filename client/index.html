@@ -40,9 +40,10 @@
         <div id="cneedle"></div>
       </div>
       <div id="mode">
-        練習場 ・ 経過 <b id="clock">00:00</b> ・ <span id="net" data-testid="status">接続中…</span>
+        <span id="modeL">練習場</span> ・ 経過 <b id="clock">00:00</b> ・
+        <span id="net" data-testid="status">接続中…</span>
         <b id="room-id" data-testid="room-id"></b>
-        <span id="pcw" hidden>(<b id="pc" data-testid="players">0</b>人)</span>
+        <span id="pcw" hidden>(<b id="pc" data-testid="players">0</b>人 ・ 往復 <b id="rtt">-</b>ms)</span>
       </div>
       <div class="pnl" id="mm"><canvas id="mmc" width="360" height="360"></canvas></div>
       <dl class="pnl" id="stats">
@@ -54,7 +55,7 @@
         <dd id="sAcc">-</dd>
         <dt>頭への命中</dt>
         <dd id="sHs">-</dd>
-        <dt>倒したドローン</dt>
+        <dt>倒した数</dt>
         <dd id="sKills">0</dd>
       </dl>
       <div id="feed"></div>
@@ -64,17 +65,17 @@
       <div id="banner"><b id="banT">撃破</b><span id="banS"></span></div>
       <div class="pnl" id="vit">
         <div class="vrow">
-          <b class="num">100</b>
+          <b class="num" id="hpN">100</b>
           <div>
             <small>体力</small>
-            <div class="seg"></div>
+            <div class="seg" id="hpSeg"></div>
           </div>
         </div>
         <div class="vrow ar">
-          <b class="num">50</b>
+          <b class="num" id="arN">0</b>
           <div>
             <small>アーマー</small>
-            <div class="seg" style="--c: #9fdcff; width: 100%; height: 5px"></div>
+            <div class="seg" id="arSeg" style="--c: #9fdcff; width: 0; height: 5px"></div>
           </div>
         </div>
       </div>
@@ -94,7 +95,7 @@
           <h1>NOV<i>A</i></h1>
         </div>
         <p class="tag" id="tag">
-          3対3タクティカルFPSの試作です。夜の街に囲まれた練習場で、訓練ドローンを6種類の武器で撃てます。ひとり用で、武器の数値は設計書の初期案です。
+          3対3タクティカルFPS(開発中)。同じURLを開いた人と同じ部屋に入り、撃ち合えます。サーバーにつながらないときは、ひとりで練習場を歩けます。
         </p>
         <button id="go" disabled>読み込み中…</button>
         <div class="keys">
@@ -143,7 +144,7 @@
         <div class="bhead">
           <div>
             <h2>武器を選ぶ</h2>
-            <p>試作なのでお金は減りません。選ぶとすぐ装備して練習に戻ります。</p>
+            <p>開発中なのでお金は減りません。選ぶとすぐ装備して戻ります。</p>
           </div>
           <button id="bclose">戻る(B)</button>
         </div>

@@ -7,3 +7,6 @@ export * from './collision.ts';
 export * from './movement.ts';
 export * from './combat.ts';
 export * from './hitbox.ts';
+export * from './rng.ts';
+export * from './playersim.ts';
+export * from './shots.ts';
