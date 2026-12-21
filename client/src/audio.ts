@@ -1,0 +1,189 @@
+/** 音(ブラウザで合成)。試作と同じ。 */
+import type { WeaponDef } from '@nova/shared';
+import { rnd, settings } from './util.ts';
+
+let ac: AudioContext | null = null;
+let master: GainNode;
+let sfx: GainNode;
+let rev: ConvolverNode;
+let nbuf: AudioBuffer;
+
+export function audio() {
+  if (!ac) {
+    try {
+      const AC =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const c = new AC();
+      master = c.createGain();
+      master.gain.value = settings.vol;
+      master.connect(c.destination);
+      const comp = c.createDynamicsCompressor();
+      comp.threshold.value = -14;
+      comp.ratio.value = 4;
+      comp.connect(master);
+      sfx = c.createGain();
+      sfx.connect(comp);
+      rev = c.createConvolver();
+      const len = Math.floor(c.sampleRate * 1.8);
+      const ir = c.createBuffer(2, len, c.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ir.getChannelData(ch);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+      }
+      rev.buffer = ir;
+      const rg = c.createGain();
+      rg.gain.value = 0.3;
+      rev.connect(rg).connect(comp);
+      nbuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+      const d = nbuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      ac = c;
+      ambience(c);
+    } catch {
+      ac = null;
+    }
+  }
+  if (ac && ac.state === 'suspended') ac.resume().catch(() => {});
+  return ac;
+}
+
+export function setVolume(v: number) {
+  if (ac) master.gain.value = v;
+}
+
+function out(c: AudioContext, node: AudioNode, wet = 0) {
+  node.connect(sfx);
+  if (wet) {
+    const w = c.createGain();
+    w.gain.value = wet;
+    node.connect(w).connect(rev);
+  }
+}
+
+interface NoiseOpt {
+  type?: BiquadFilterType;
+  f?: number;
+  f2?: number;
+  q?: number;
+  dur?: number;
+  vol?: number;
+  wet?: number;
+  delay?: number;
+}
+function nz({ type = 'bandpass', f = 1000, f2, q = 1, dur = 0.1, vol = 0.3, wet = 0, delay = 0 }: NoiseOpt) {
+  const c = audio();
+  if (!c) return;
+  const t = c.currentTime + delay;
+  const s = c.createBufferSource();
+  s.buffer = nbuf;
+  s.playbackRate.value = rnd(0.9, 1.1);
+  const b = c.createBiquadFilter();
+  b.type = type;
+  b.Q.value = q;
+  b.frequency.setValueAtTime(f, t);
+  if (f2) b.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  const g = c.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  s.connect(b).connect(g);
+  out(c, g, wet);
+  s.start(t);
+  s.stop(t + dur + 0.05);
+}
+
+interface ToneOpt {
+  type?: OscillatorType;
+  f?: number;
+  f2?: number;
+  dur?: number;
+  vol?: number;
+  wet?: number;
+  delay?: number;
+}
+function tn({ type = 'sine', f = 440, f2, dur = 0.1, vol = 0.2, wet = 0, delay = 0 }: ToneOpt) {
+  const c = audio();
+  if (!c) return;
+  const t = c.currentTime + delay;
+  const o = c.createOscillator();
+  o.type = type;
+  o.frequency.setValueAtTime(f, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  const g = c.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  o.connect(g);
+  out(c, g, wet);
+  o.start(t);
+  o.stop(t + dur + 0.05);
+}
+
+export const S = {
+  shot(w: WeaponDef) {
+    nz({ type: 'highpass', f: 4000, dur: 0.015, vol: 0.5 });
+    nz({ f: w.snd * 1.6, f2: w.snd * 0.45, q: 0.7, dur: w.sl, vol: 0.8, wet: 0.45 });
+    tn({ f: w.slot === 2 ? 190 : 150, f2: 38, dur: 0.16 + w.sl * 0.3, vol: 0.7 });
+    tn({ type: 'square', f: 2400, f2: 1200, dur: 0.02, vol: 0.04 });
+    if (w.id === 'sniper' || w.id === 'shotgun')
+      nz({ type: 'lowpass', f: 400, dur: 0.5, vol: 0.25, wet: 0.6, delay: 0.02 });
+  },
+  step() {
+    nz({ type: 'lowpass', f: 420, dur: 0.07, vol: 0.2, wet: 0.08 });
+    tn({ f: 95, f2: 55, dur: 0.05, vol: 0.09 });
+  },
+  land() {
+    nz({ type: 'lowpass', f: 300, dur: 0.12, vol: 0.35, wet: 0.1 });
+  },
+  click(f = 2600, d = 0) {
+    nz({ f, q: 5, dur: 0.035, vol: 0.35, delay: d });
+    tn({ type: 'square', f: f / 4, dur: 0.02, vol: 0.03, delay: d });
+  },
+  hit(head: boolean) {
+    if (head) {
+      tn({ type: 'triangle', f: 2300, dur: 0.14, vol: 0.22 });
+      tn({ f: 3450, dur: 0.1, vol: 0.1 });
+    } else {
+      tn({ f: 1250, dur: 0.09, vol: 0.16 });
+      tn({ f: 1870, dur: 0.07, vol: 0.07 });
+    }
+  },
+  kill() {
+    tn({ type: 'sawtooth', f: 620, f2: 240, dur: 0.28, vol: 0.07, wet: 0.3 });
+    tn({ f: 110, f2: 38, dur: 0.35, vol: 0.45 });
+    nz({ type: 'lowpass', f: 1600, f2: 200, dur: 0.4, vol: 0.3, wet: 0.4 });
+  },
+  swap() {
+    nz({ f: 1800, q: 3, dur: 0.05, vol: 0.15 });
+    nz({ f: 900, q: 3, dur: 0.06, vol: 0.12, delay: 0.12 });
+  },
+  scope() {
+    tn({ type: 'triangle', f: 900, f2: 1400, dur: 0.08, vol: 0.06 });
+  },
+};
+
+function ambience(c: AudioContext) {
+  const g = c.createGain();
+  g.gain.value = 0.035;
+  const lp = c.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 240;
+  for (const f of [55, 55.35, 82.4]) {
+    const o = c.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.value = f;
+    o.connect(lp);
+    o.start();
+  }
+  lp.connect(g).connect(master);
+  const s = c.createBufferSource();
+  s.buffer = nbuf;
+  s.loop = true;
+  const bp = c.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 500;
+  bp.Q.value = 0.6;
+  const wg = c.createGain();
+  wg.gain.value = 0.018;
+  s.connect(bp).connect(wg).connect(master);
+  s.start();
+}

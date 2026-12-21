@@ -4,15 +4,155 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Project Nova</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
-  <body>
-    <main id="lobby">
-      <h1>PROJECT NOVA</h1>
-      <p id="status" data-testid="status">接続中…</p>
-      <p>ルーム: <code id="room-id" data-testid="room-id">-</code></p>
-      <ul id="players" data-testid="players"></ul>
-    </main>
+  <body class="menu">
+    <div id="game" style="position: fixed; inset: 0"></div>
+
+    <div id="hud">
+      <div id="scope">
+        <svg viewBox="-100 -100 200 200" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <mask id="sm">
+              <rect x="-300" y="-300" width="600" height="600" fill="#fff" />
+              <circle r="66" fill="#000" />
+            </mask>
+          </defs>
+          <rect x="-300" y="-300" width="600" height="600" fill="#02040a" mask="url(#sm)" />
+          <circle r="66" fill="none" stroke="#2ee6ff" stroke-width=".6" opacity=".8" />
+          <circle r="62" fill="none" stroke="#2ee6ff" stroke-width=".2" stroke-dasharray="1 3" opacity=".6" />
+          <path d="M-66 0H-6M6 0H66M0 -66V-6M0 6V66" stroke="#2ee6ff" stroke-width=".35" />
+          <path
+            d="M-30 -2V2M-20 -1.5V1.5M-10 -1V1M10 -1V1M20 -1.5V1.5M30 -2V2M-2 10H2M-1.5 20H1.5M-2 30H2"
+            stroke="#2ee6ff"
+            stroke-width=".35"
+          />
+          <circle r=".9" fill="#ff3aa8" />
+        </svg>
+      </div>
+      <div id="compass">
+        <div id="cstrip"></div>
+        <div id="cneedle"></div>
+      </div>
+      <div id="mode">
+        練習場 ・ 経過 <b id="clock">00:00</b> ・ <span id="net" data-testid="status">接続中…</span>
+        <b id="room-id" data-testid="room-id"></b>
+        <span id="pcw" hidden>(<b id="pc" data-testid="players">0</b>人)</span>
+      </div>
+      <div class="pnl" id="mm"><canvas id="mmc" width="360" height="360"></canvas></div>
+      <dl class="pnl" id="stats">
+        <dt>FPS</dt>
+        <dd id="fps">-</dd>
+        <dt>撃った弾</dt>
+        <dd id="sShots">0</dd>
+        <dt>命中率</dt>
+        <dd id="sAcc">-</dd>
+        <dt>頭への命中</dt>
+        <dd id="sHs">-</dd>
+        <dt>倒したドローン</dt>
+        <dd id="sKills">0</dd>
+      </dl>
+      <div id="feed"></div>
+      <div id="ch"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="d"></i></div>
+      <div id="hm"></div>
+      <div id="nums"></div>
+      <div id="banner"><b id="banT">撃破</b><span id="banS"></span></div>
+      <div class="pnl" id="vit">
+        <div class="vrow">
+          <b class="num">100</b>
+          <div>
+            <small>体力</small>
+            <div class="seg"></div>
+          </div>
+        </div>
+        <div class="vrow ar">
+          <b class="num">50</b>
+          <div>
+            <small>アーマー</small>
+            <div class="seg" style="--c: #9fdcff; width: 100%; height: 5px"></div>
+          </div>
+        </div>
+      </div>
+      <div class="pnl" id="gun">
+        <div id="slots"><span id="sl1">1 ライフル</span><span id="sl2">2 標準ピストル</span></div>
+        <span class="am num" id="mag">25</span> <span id="res">/ 25</span>
+        <div id="ticks"></div>
+        <div id="rlbar"><i id="rlfill"></i></div>
+        <div id="rl"></div>
+      </div>
+    </div>
+
+    <div id="ov">
+      <div>
+        <div class="logo">
+          <small>PROJECT</small>
+          <h1>NOV<i>A</i></h1>
+        </div>
+        <p class="tag" id="tag">
+          3対3タクティカルFPSの試作です。夜の街に囲まれた練習場で、訓練ドローンを6種類の武器で撃てます。ひとり用で、武器の数値は設計書の初期案です。
+        </p>
+        <button id="go" disabled>読み込み中…</button>
+        <div class="keys">
+          <span><kbd>WASD</kbd>移動</span><span><kbd>Space</kbd>ジャンプ</span
+          ><span><kbd>Shift</kbd>歩き</span><span><kbd>C</kbd>しゃがみ</span>
+          <span><kbd>左クリック</kbd>射撃</span><span><kbd>右クリック</kbd>スコープ</span
+          ><span><kbd>R</kbd>リロード</span> <span><kbd>1</kbd><kbd>2</kbd><kbd>Q</kbd>武器切替</span
+          ><span><kbd>B</kbd>購入画面</span><span><kbd>T</kbd>記録リセット</span
+          ><span><kbd>Esc</kbd>一時停止</span>
+        </div>
+      </div>
+      <div class="side">
+        <h2>設定</h2>
+        <div>
+          <label class="sl"
+            >感度<input type="range" id="sens" min="0.1" max="1.5" step="0.05" /><output id="sensO"></output
+          ></label>
+          <label class="sl"
+            >視野角<input type="range" id="fov" min="60" max="95" step="1" /><output id="fovO"></output
+          ></label>
+          <label class="sl"
+            >音量<input type="range" id="vol" min="0" max="1" step="0.05" /><output id="volO"></output
+          ></label>
+          <div class="q">
+            <span>画質</span>
+            <div>
+              <button id="qHi" aria-pressed="true">高(光のにじみあり)</button
+              ><button id="qLo" aria-pressed="false">軽量</button>
+            </div>
+          </div>
+        </div>
+        <h2>確かめたいこと</h2>
+        <ol>
+          <li>止まって撃つと当たり、走り撃ちはしっかり外れるか</li>
+          <li>ライフルの連射の反動を押さえ込めるか</li>
+          <li>6つの武器の撃ち味と音の違いが分かるか</li>
+          <li>ドローンが背景から見分けやすいか、光がうるさすぎないか</li>
+          <li>右上のFPSが60前後出るか(出ない時は画質を軽量に)</li>
+        </ol>
+        <p class="note">PCのブラウザで、マウスとキーボードを使って遊んでください。</p>
+      </div>
+    </div>
+
+    <div id="buy" hidden>
+      <div class="bp">
+        <div class="bhead">
+          <div>
+            <h2>武器を選ぶ</h2>
+            <p>試作なのでお金は減りません。選ぶとすぐ装備して練習に戻ります。</p>
+          </div>
+          <button id="bclose">戻る(B)</button>
+        </div>
+        <div class="grp">サブ</div>
+        <div class="cards" id="cards2"></div>
+        <div class="grp">メイン</div>
+        <div class="cards" id="cards1"></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

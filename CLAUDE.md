@@ -7,9 +7,16 @@
 - `shared/` — サーバーとクライアントの共通コード(TypeScript のまま読み込む。ビルドなし)
   - `config/weapons.ts` 武器の数値(試作の `const W` と同じ)
   - `src/rules.ts` ルール・経済・投げ物の定数 / `src/net.ts` 通信の定数
+  - `src/map.ts` マップの箱(WALLS / CRATES / 柱 / 梁)、設置場所、出現位置
+  - `src/movement.ts` 移動(固定刻み `MOVE_DT`)/ `src/combat.ts` ぶれ・反動・弾の向き・ダメージ
+  - `src/collision.ts` 箱の重なりとレイキャスト / `src/hitbox.ts` 体の当たり形状
 - `server/` — Colyseus 0.18(`@colyseus/core` + `@colyseus/ws-transport`)。`tsx` で TS を直接実行
   - `src/app.ts` サーバー定義(テストでも使う) / `src/rooms/` ルームと状態(`@colyseus/schema` 5 のデコレーター)
-- `client/` — Vite + TypeScript + Three.js r160、`@colyseus/sdk` 0.18
+- `client/` — Vite + TypeScript + Three.js r160、`@colyseus/sdk` 0.18。試作を分割したもの
+  - `render.ts` 描画の土台 / `textures.ts` / `world.ts` 空・街・マップの見た目 / `viewmodel.ts` 手元の武器と腕
+  - `drones.ts` 訓練ドローン / `fx.ts` 効果 / `audio.ts` 音 / `hud.ts` 画面表示 / `buy.ts` 購入画面
+  - `state.ts` 状態 / `input.ts` 入力 / `weapon.ts` 射撃 / `net.ts` 接続 / `main.ts` 起動と毎フレーム
+  - 開発中(`npm run dev`)は `window.__nova` から状態を読める(自動テスト用)
 - `reference/nova-prototype.html` — 試作。見た目・武器モデル・演出・HUD は確定。分割して流用し、作り直さない
 - `e2e/two-clients.mjs` — サーバーとクライアントを起動し、ヘッドレスブラウザ2つで接続を確かめる
 
@@ -22,6 +29,8 @@
 
 ## 決まりごと
 
+- 試作のコードは作り直さず移す。見た目・手触りを変える修正は、試作と比べてから入れる
+- Playwright でポインターロック中にマウスボタンを押すと大きな移動量が入り視点が回る。テストでは `window.__nova.G.mouseDown` を直接操作する
 - 武器・経済の数値は勝手に変えない。変えたいときは理由を添えて提案する
 - 権威サーバー方式。クライアントが送るのは入力だけ。位置・命中・所持金・ラウンドはサーバーが決める
 - `shared/` の計算(移動・ぶれ・ダメージ・経済・ラウンド進行)には単体テストを書く

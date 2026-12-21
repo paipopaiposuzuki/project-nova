@@ -1,10 +1,7 @@
+/** サーバーとの接続。フェーズ1では同じルームに入って人数を表示するだけ(判定はまだクライアント)。 */
 import { Client, Callbacks, type Room } from '@colyseus/sdk';
 import { DEFAULT_SERVER_PORT, ROOM_NAME } from '@nova/shared';
-
-export interface PlayerView {
-  name: string;
-  team: string;
-}
+import { $ } from './util.ts';
 
 export function serverUrl(): string {
   const env = import.meta.env.VITE_SERVER_URL as string | undefined;
@@ -13,22 +10,31 @@ export function serverUrl(): string {
   return `${proto}://${location.hostname}:${DEFAULT_SERVER_PORT}`;
 }
 
-/** URL に ?room=ID があればそのルームへ、なければ空いているルームへ入る。 */
-export async function joinMatch(name: string): Promise<Room> {
-  const client = new Client(serverUrl());
-  const roomId = new URLSearchParams(location.search).get('room');
-  return roomId ? client.joinById(roomId, { name }) : client.joinOrCreate(ROOM_NAME, { name });
-}
+export let room: Room | null = null;
 
-export function watchPlayers(room: Room, onChange: (players: Map<string, PlayerView>) => void) {
-  const players = new Map<string, PlayerView>();
-  const cb = Callbacks.get(room);
-  cb.onAdd('players', (p, id) => {
-    players.set(id as string, p as PlayerView);
-    onChange(players);
-  });
-  cb.onRemove('players', (_p, id) => {
-    players.delete(id as string);
-    onChange(players);
-  });
+/** URL に ?room=ID があればそのルームへ、なければ空いているルームへ入る。つながらなくても一人で遊べる */
+export async function connect(name: string) {
+  const status = $('net');
+  try {
+    const client = new Client(serverUrl());
+    const roomId = new URLSearchParams(location.search).get('room');
+    const r = roomId
+      ? await client.joinById(roomId, { name })
+      : await client.joinOrCreate(ROOM_NAME, { name });
+    room = r;
+    status.textContent = '接続しました';
+    $('room-id').textContent = r.roomId;
+    $('pcw').hidden = false;
+    history.replaceState(null, '', `?room=${r.roomId}`);
+    let count = 0;
+    const cb = Callbacks.get(r);
+    cb.onAdd('players', () => ($('pc').textContent = String(++count)));
+    cb.onRemove('players', () => ($('pc').textContent = String(--count)));
+    r.onLeave(() => {
+      status.textContent = '切断されました';
+      room = null;
+    });
+  } catch {
+    status.textContent = 'オフライン';
+  }
 }

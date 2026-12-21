@@ -49,20 +49,27 @@ try {
   await waitFor(CLIENT_URL);
 
   const browser = await chromium.launch();
+  const pageErrors = [];
   const pages = [];
   for (let i = 0; i < 2; i++) {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
+    page.on('pageerror', (e) => pageErrors.push(String(e)));
     await page.goto(CLIENT_URL);
     await page.getByTestId('status').filter({ hasText: '接続しました' }).waitFor({ timeout: 10000 });
     pages.push(page);
   }
-  for (const page of pages) await page.locator('[data-testid=players] li').nth(1).waitFor({ timeout: 10000 });
+  for (const page of pages)
+    await page.getByTestId('players').filter({ hasText: /^2$/ }).waitFor({ timeout: 10000 });
 
   const ids = await Promise.all(pages.map((p) => p.getByTestId('room-id').textContent()));
-  const counts = await Promise.all(pages.map((p) => p.locator('[data-testid=players] li').count()));
+  const counts = await Promise.all(
+    pages.map(async (p) => Number(await p.getByTestId('players').textContent())),
+  );
+  const errors = pageErrors.length;
+  if (errors) console.error('page errors:', pageErrors);
   console.log('room ids:', ids, 'players seen:', counts);
-  ok = ids[0] === ids[1] && counts.every((c) => c === 2);
+  ok = ids[0] === ids[1] && counts.every((c) => c === 2) && errors === 0;
   await browser.close();
 } catch (e) {
   console.error(e);

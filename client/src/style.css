@@ -1,19 +1,766 @@
+/* 試作(reference/nova-prototype.html)の CSS をそのまま移したもの */
+:root {
+  color-scheme: dark;
+  --ink: #e8f1ff;
+  --dim: #8a9bba;
+  --cy: #2ee6ff;
+  --mg: #ff3aa8;
+  --or: #ff8a2a;
+  --hd: #ffd23f;
+  --glass: rgba(7, 12, 26, 0.72);
+  --line: rgba(46, 230, 255, 0.22);
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+html,
 body {
+  height: 100%;
   margin: 0;
-  min-height: 100vh;
+  background: #04060d;
+  color: var(--ink);
+  font:
+    15px/1.55 'Zen Kaku Gothic New',
+    system-ui,
+    sans-serif;
+  overflow: hidden;
+}
+.num,
+h1 {
+  font-family: 'Chakra Petch', system-ui, sans-serif;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  transition: opacity 0.3s;
+}
+body.menu #hud {
+  opacity: 0;
+}
+.pnl {
+  position: absolute;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  backdrop-filter: blur(6px);
+}
+#ch {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  --g: 6px;
+  filter: drop-shadow(0 0 3px rgba(46, 230, 255, 0.8));
+}
+#ch i {
+  position: absolute;
+  background: var(--cy);
+}
+#ch .t {
+  width: 2px;
+  height: 8px;
+  left: -1px;
+  bottom: var(--g);
+}
+#ch .b {
+  width: 2px;
+  height: 8px;
+  left: -1px;
+  top: var(--g);
+}
+#ch .l {
+  height: 2px;
+  width: 8px;
+  top: -1px;
+  right: var(--g);
+}
+#ch .r {
+  height: 2px;
+  width: 8px;
+  top: -1px;
+  left: var(--g);
+}
+#ch .d {
+  width: 3px;
+  height: 3px;
+  left: -1.5px;
+  top: -1.5px;
+  background: #fff;
+}
+#hm {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px;
+  opacity: 0;
+  --c: #fff;
+  transform: scale(0.8);
+  transition: transform 0.08s;
+}
+#hm::before,
+#hm::after {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: -3px;
+  width: 2px;
+  height: 34px;
+  background: linear-gradient(var(--c) 0 28%, transparent 28% 72%, var(--c) 72%);
+  transform: rotate(45deg);
+  filter: drop-shadow(0 0 4px var(--c));
+}
+#hm::after {
+  transform: rotate(-45deg);
+}
+#hm.on {
+  opacity: 1;
+  transform: scale(1);
+}
+#nums {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+#nums div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font:
+    700 20px 'Chakra Petch',
+    sans-serif;
+  text-shadow:
+    0 0 8px currentColor,
+    0 2px 2px #000;
+  white-space: nowrap;
+  will-change: transform;
+}
+#banner {
+  position: absolute;
+  left: 50%;
+  top: 64%;
+  transform: translateX(-50%);
+  text-align: center;
+  opacity: 0;
+}
+#banner b {
+  display: block;
+  font:
+    700 34px/1 'Chakra Petch',
+    'Zen Kaku Gothic New',
+    sans-serif;
+  color: #fff;
+  text-shadow:
+    0 0 18px var(--or),
+    0 0 4px var(--or);
+}
+#banner span {
+  display: block;
+  margin-top: 6px;
+  font:
+    600 15px 'Zen Kaku Gothic New',
+    sans-serif;
+  color: var(--hd);
+  text-shadow: 0 0 10px rgba(255, 210, 63, 0.6);
+}
+#banner.on {
+  animation: ban 1.3s ease-out forwards;
+}
+@keyframes ban {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scale(1.5);
+  }
+  12% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-10px);
+  }
+}
+#compass {
+  position: absolute;
+  left: 50%;
+  top: 16px;
+  width: min(520px, 60vw);
+  height: 34px;
+  transform: translateX(-50%);
+  overflow: hidden;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  mask: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+#cstrip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  will-change: transform;
+}
+#cstrip span {
+  position: absolute;
+  top: 4px;
+  transform: translateX(-50%);
+  font:
+    600 12px 'Chakra Petch',
+    sans-serif;
+  color: var(--dim);
+}
+#cstrip span.c {
+  color: var(--ink);
+  font-size: 15px;
+  top: 2px;
+}
+#cstrip i {
+  position: absolute;
+  bottom: 2px;
+  width: 1px;
+  height: 7px;
+  background: rgba(232, 241, 255, 0.45);
+}
+#cneedle {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  border: 6px solid transparent;
+  border-bottom-color: var(--cy);
+  transform: translateX(-50%);
+}
+#mode {
+  position: absolute;
+  left: 50%;
+  top: 54px;
+  transform: translateX(-50%);
+  font-size: 12px;
+  color: var(--dim);
+  letter-spacing: 0.04em;
+}
+#mode b {
+  color: var(--cy);
+  font:
+    600 13px 'Chakra Petch',
+    sans-serif;
+}
+#mm {
+  left: 16px;
+  top: 16px;
+  padding: 8px;
+}
+#mm canvas {
+  display: block;
+  width: 180px;
+  height: 180px;
+}
+#stats {
+  right: 16px;
+  top: 16px;
+  margin: 0;
+  padding: 12px 16px 12px 18px;
   display: grid;
-  place-items: center;
-  background: #05060d;
-  color: #d8f6ff;
-  font-family: system-ui, sans-serif;
+  grid-template-columns: auto auto;
+  gap: 3px 18px;
+  font-size: 12px;
+}
+#stats dt {
+  color: var(--dim);
+}
+#stats dd {
+  margin: 0;
+  text-align: right;
+  font:
+    600 14px 'Chakra Petch',
+    sans-serif;
+}
+#feed {
+  position: absolute;
+  right: 16px;
+  top: 190px;
+  display: grid;
+  gap: 5px;
+  justify-items: end;
+}
+#feed div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  background: rgba(7, 12, 26, 0.8);
+  padding: 4px 12px;
+  font-size: 13px;
+  border-right: 3px solid var(--or);
+  clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%);
+}
+#feed em {
+  font-style: normal;
+  color: var(--cy);
+  font-family: 'Chakra Petch', sans-serif;
+}
+#feed svg {
+  width: 14px;
+  height: 14px;
+  fill: var(--hd);
+}
+#vit {
+  left: 16px;
+  bottom: 16px;
+  padding: 12px 18px 14px;
+  width: 260px;
+}
+.vrow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: 14px;
+}
+.vrow + .vrow {
+  margin-top: 8px;
+}
+.vrow b {
+  font:
+    600 38px/1 'Chakra Petch',
+    sans-serif;
+  min-width: 2.2ch;
+}
+.vrow.ar b {
+  font-size: 22px;
+  color: #9fdcff;
+}
+.vrow small {
+  display: block;
+  font-size: 11px;
+  color: var(--dim);
+  margin-bottom: 4px;
+}
+.seg {
+  height: 8px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--c, var(--cy)) 0 calc(10% - 3px),
+    transparent calc(10% - 3px) 10%
+  );
+  filter: drop-shadow(0 0 4px var(--c, var(--cy)));
+}
+#gun {
+  right: 16px;
+  bottom: 16px;
+  padding: 12px 18px 14px;
+  width: 290px;
+  text-align: right;
+}
+#slots {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+#slots span {
+  font-size: 11px;
+  padding: 2px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--dim);
+}
+#slots span.on {
+  border-color: var(--cy);
+  color: var(--ink);
+  box-shadow: 0 0 8px rgba(46, 230, 255, 0.35) inset;
+}
+#gun .am {
+  font:
+    600 48px/1 'Chakra Petch',
+    sans-serif;
+  text-shadow: 0 0 14px rgba(46, 230, 255, 0.45);
+}
+#gun .am.low {
+  color: var(--or);
+  text-shadow: 0 0 14px rgba(255, 138, 42, 0.6);
+}
+#res {
+  font:
+    500 18px 'Chakra Petch',
+    sans-serif;
+  color: var(--dim);
+}
+#ticks {
+  display: flex;
+  gap: 2px;
+  justify-content: flex-end;
+  margin-top: 8px;
+  height: 12px;
+}
+#ticks i {
+  width: 4px;
+  height: 12px;
+  background: var(--cy);
+  box-shadow: 0 0 4px var(--cy);
+}
+#ticks i.e {
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: none;
+}
+#rlbar {
+  height: 3px;
+  margin-top: 8px;
+  background: rgba(255, 255, 255, 0.08);
+}
+#rlbar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--hd);
+  box-shadow: 0 0 8px var(--hd);
+}
+#rl {
+  font-size: 12px;
+  color: var(--hd);
+  min-height: 1.3em;
+  margin-top: 4px;
+}
+#scope {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+#scope svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#ov {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: 40px;
+  padding: 40px clamp(20px, 5vw, 72px);
+  overflow: auto;
+  background: linear-gradient(
+    90deg,
+    rgba(3, 5, 12, 0.88) 0%,
+    rgba(3, 5, 12, 0.55) 50%,
+    rgba(3, 5, 12, 0.25) 100%
+  );
+}
+#ov[hidden] {
+  display: none;
+}
+body:not(.menu) #ov {
+  background: rgba(3, 5, 12, 0.66);
+  backdrop-filter: blur(5px);
+}
+@media (max-width: 860px) {
+  #ov {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 24px;
+  }
+}
+.logo small {
+  display: block;
+  font:
+    600 14px 'Chakra Petch',
+    sans-serif;
+  color: var(--cy);
+  letter-spacing: 0.3em;
+  margin-bottom: 6px;
 }
 h1 {
-  letter-spacing: 0.3em;
-  color: #34e7ff;
+  font-weight: 700;
+  font-size: clamp(72px, 11vw, 150px);
+  line-height: 0.9;
+  margin: 0;
+  color: #fff;
+  text-shadow:
+    0 0 30px rgba(46, 230, 255, 0.7),
+    0 0 4px rgba(46, 230, 255, 0.9);
 }
-.attack {
-  color: #34e7ff;
+h1 i {
+  font-style: normal;
+  color: var(--mg);
+  text-shadow: 0 0 30px rgba(255, 58, 168, 0.8);
 }
-.defense {
-  color: #ff3fd0;
+.tag {
+  font-size: 17px;
+  color: #c9d6ee;
+  margin: 16px 0 28px;
+  max-width: 34em;
+}
+#go {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 0 40px 0 30px;
+  border: 0;
+  background: var(--cy);
+  color: #031018;
+  font-weight: 700;
+  font-size: 19px;
+  cursor: pointer;
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 0 100%);
+  box-shadow: 0 0 30px rgba(46, 230, 255, 0.6);
+  transition: filter 0.15s;
+}
+#go:hover {
+  filter: brightness(1.15);
+}
+#go:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+#go:focus-visible,
+.card:focus-visible,
+#bclose:focus-visible,
+input:focus-visible,
+.q button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 30px;
+  font-size: 13px;
+  color: #b8c6e0;
+  max-width: 620px;
+}
+.keys span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+kbd {
+  font:
+    600 12px 'Chakra Petch',
+    sans-serif;
+  padding: 2px 7px;
+  border: 1px solid rgba(46, 230, 255, 0.45);
+  color: var(--cy);
+  background: rgba(46, 230, 255, 0.08);
+}
+.side {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  padding: 24px 26px;
+  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
+  backdrop-filter: blur(8px);
+}
+.side h2 {
+  font-size: 14px;
+  color: var(--cy);
+  margin: 0 0 12px;
+  font-weight: 700;
+}
+.side h2 + * {
+  margin-bottom: 22px;
+}
+label.sl {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr) 3.4em;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+  font-size: 14px;
+}
+label.sl output {
+  font:
+    600 14px 'Chakra Petch',
+    sans-serif;
+  text-align: right;
+}
+input[type='range'] {
+  accent-color: var(--cy);
+  width: 100%;
+  height: 30px;
+}
+.q {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+.q div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--line);
+}
+.q button {
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: var(--dim);
+}
+.q button[aria-pressed='true'] {
+  background: rgba(46, 230, 255, 0.16);
+  color: var(--ink);
+  box-shadow: 0 -2px 0 var(--cy) inset;
+}
+.side ol {
+  margin: 0;
+  padding-left: 1.3em;
+  color: #c3cfe6;
+  font-size: 14px;
+}
+.side ol li {
+  margin-bottom: 5px;
+}
+.note {
+  font-size: 12px;
+  color: var(--dim);
+  margin: 0;
+}
+#buy {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: radial-gradient(ellipse at 50% 30%, rgba(10, 20, 45, 0.86), rgba(3, 5, 12, 0.94));
+}
+#buy[hidden] {
+  display: none;
+}
+.bp {
+  width: min(1080px, 100%);
+  max-height: 100%;
+  overflow: auto;
+}
+.bhead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  align-items: end;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+.bhead h2 {
+  font:
+    700 30px/1 'Chakra Petch',
+    'Zen Kaku Gothic New',
+    sans-serif;
+  margin: 0;
+  text-shadow: 0 0 16px rgba(46, 230, 255, 0.5);
+}
+.bhead p {
+  color: var(--dim);
+  font-size: 13px;
+  margin: 6px 0 0;
+}
+#bclose {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--line);
+  background: rgba(46, 230, 255, 0.08);
+  cursor: pointer;
+}
+.grp {
+  font-size: 13px;
+  color: var(--cy);
+  margin: 18px 0 10px;
+  font-weight: 700;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 14px;
+}
+.card {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  padding: 12px 16px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(160deg, rgba(20, 32, 62, 0.9), rgba(8, 12, 26, 0.95));
+  cursor: pointer;
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+  transition:
+    border-color 0.12s,
+    transform 0.12s;
+}
+.card:hover {
+  border-color: var(--cy);
+  transform: translateY(-2px);
+}
+.card.eq {
+  border-color: var(--cy);
+  box-shadow:
+    0 0 0 1px var(--cy) inset,
+    0 0 24px rgba(46, 230, 255, 0.25) inset;
+}
+.card img {
+  width: 100%;
+  aspect-ratio: 12/5;
+  object-fit: contain;
+  filter: drop-shadow(0 0 10px rgba(46, 230, 255, 0.35));
+}
+.card .top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.card strong {
+  font-size: 18px;
+}
+.cp {
+  font:
+    600 20px 'Chakra Petch',
+    sans-serif;
+  color: var(--cy);
+}
+.eqb {
+  font-size: 11px;
+  color: #031018;
+  background: var(--cy);
+  padding: 1px 7px;
+  position: absolute;
+  left: 12px;
+  top: 10px;
+}
+.bar {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.bar b {
+  display: block;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--cy);
+  box-shadow: 0 0 6px var(--cy);
 }
