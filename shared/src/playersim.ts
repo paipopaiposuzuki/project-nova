@@ -2,7 +2,15 @@
  * プレイヤー1人の固定刻み計算(移動+武器)。サーバーとクライアントの予測で同じものを使う。
  * 1つの入力 = 1刻み(MOVE_DT)。試作の move() → weaponUpdate() → 反動の戻り の順。
  */
-import { WEAPONS, WEAPON_IDS, type WeaponDef, type WeaponId, type WeaponSlot } from '../config/weapons.ts';
+import {
+  GRENADES,
+  KNIFE,
+  WEAPONS,
+  WEAPON_IDS,
+  type GrenadeKind,
+  type WeaponDef,
+  type WeaponId,
+} from '../config/weapons.ts';
 import {
   applyShotRecoil,
   recoverRecoil,
@@ -31,7 +39,7 @@ export interface PlayerCommand {
   reload: boolean;
   /** この刻みでスコープを切り替えた */
   scope: boolean;
-  /** この刻みで選んだ武器:0=なし、1=メイン、2=サブ、3=直前の武器 */
+  /** この刻みで選んだもの:0=なし、1=メイン、2=サブ、3=ナイフ、4=スモーク、5=フラッシュ、9=直前の武器(Q) */
   slot: number;
   /** 視点の左右(ラジアン、-π〜π) */
   yaw: number;
@@ -91,7 +99,13 @@ export interface WeaponSimState extends RecoilState {
   shots: number;
   /** 引き金を一度離すまで撃てない(単発の武器、弾切れ) */
   latch: boolean;
+  /** 持っている投げ物の数 */
+  nSmoke: number;
+  nFlash: number;
 }
+
+/** 枠の番号 */
+export const SLOT = { primary: 1, secondary: 2, knife: 3, smoke: 4, flash: 5, last: 9 } as const;
 
 export type PlayerSimState = MoveState & WeaponSimState;
 
@@ -115,14 +129,49 @@ export function initWeapons(s: WeaponSimState, primary: WeaponId | null, seconda
   s.spray = 0;
   s.sprayIdle = 1;
   s.latch = false;
+  s.nSmoke ??= 0;
+  s.nFlash ??= 0;
 }
 
-/** 今持っている武器 */
+/** 今持っている銃(ナイフや投げ物を持っているときは null) */
 export function heldWeapon(s: WeaponSimState): WeaponDef | null {
+  if (s.cur !== 1 && s.cur !== 2) return null;
   const id = weaponAt(s.cur === 1 ? s.w1 : s.w2);
   return id ? WEAPONS[id] : null;
 }
-export const ammoOf = (s: WeaponSimState) => (s.cur === 1 ? s.ammo1 : s.ammo2);
+
+/** 今手に持っているもの */
+export type HeldKind = 'gun' | 'knife' | GrenadeKind | 'none';
+export function heldKind(s: WeaponSimState): HeldKind {
+  if (s.cur === SLOT.knife) return 'knife';
+  if (s.cur === SLOT.smoke) return 'smoke';
+  if (s.cur === SLOT.flash) return 'flash';
+  return heldWeapon(s) ? 'gun' : 'none';
+}
+
+/** その枠に持ち替えられるか */
+export function hasSlot(s: WeaponSimState, slot: number): boolean {
+  if (slot === 1) return s.w1 >= 0;
+  if (slot === 2) return s.w2 >= 0;
+  if (slot === SLOT.knife) return true;
+  if (slot === SLOT.smoke) return s.nSmoke > 0;
+  if (slot === SLOT.flash) return s.nFlash > 0;
+  return false;
+}
+
+function swapTime(s: WeaponSimState, slot: number): number {
+  if (slot === SLOT.knife) return KNIFE.swap;
+  if (slot === SLOT.smoke) return GRENADES.smoke.swap;
+  if (slot === SLOT.flash) return GRENADES.flash.swap;
+  const id = weaponAt(slot === 1 ? s.w1 : s.w2);
+  return id ? WEAPONS[id].swap : 0.5;
+}
+
+/** 投げ物を投げたあとなどに持つもの:メイン → サブ → ナイフ */
+function bestSlot(s: WeaponSimState): number {
+  return s.w1 >= 0 ? 1 : s.w2 >= 0 ? 2 : SLOT.knife;
+}
+export const ammoOf = (s: WeaponSimState) => (s.cur === 1 ? s.ammo1 : s.cur === 2 ? s.ammo2 : 0);
 const setAmmo = (s: WeaponSimState, n: number) => {
   if (s.cur === 1) s.ammo1 = n;
   else s.ammo2 = n;
@@ -135,9 +184,24 @@ export interface Shot {
   dirs: Vec3[];
 }
 
-/** 1刻みで起きたこと(音や演出に使う。サーバーは shot だけ使う) */
+/** ナイフを振った */
+export interface Swing {
+  origin: Vec3;
+  dir: Vec3;
+}
+
+/** 投げ物を投げた */
+export interface Throw {
+  kind: GrenadeKind;
+  origin: Vec3;
+  vel: Vec3;
+}
+
+/** 1刻みで起きたこと(音や演出に使う。サーバーは shot / swing / thrown を使う) */
 export interface StepEvents {
   shot: Shot | null;
+  swing: Swing | null;
+  thrown: Throw | null;
   landed: boolean;
   reloadStarted: boolean;
   /** リロード音の段階が進んだ(1〜3) */
@@ -146,13 +210,13 @@ export interface StepEvents {
   scopeToggled: boolean;
 }
 
-function switchTo(s: WeaponSimState, slot: WeaponSlot): boolean {
-  if (slot === s.cur || (slot === 1 ? s.w1 : s.w2) < 0) return false;
+function switchTo(s: WeaponSimState, slot: number): boolean {
+  if (slot === s.cur || !hasSlot(s, slot)) return false;
   s.last = s.cur;
   s.cur = slot;
   s.reloading = 0;
   s.scoped = false;
-  s.swapT = heldWeapon(s)!.swap;
+  s.swapT = swapTime(s, slot);
   return true;
 }
 
@@ -177,6 +241,8 @@ export function stepPlayer(
 ): StepEvents {
   const ev: StepEvents = {
     shot: null,
+    swing: null,
+    thrown: null,
     landed: false,
     reloadStarted: false,
     reloadStage: 0,
@@ -211,8 +277,47 @@ export function stepPlayer(
   }
 
   // 持ち替え・リロード・スコープ(キーを押した刻みに一度だけ)
-  if (c.slot === 1 || c.slot === 2) ev.swapped = switchTo(s, c.slot);
-  else if (c.slot === 3) ev.swapped = switchTo(s, s.last as WeaponSlot);
+  if (c.slot >= 1 && c.slot <= 5) ev.swapped = switchTo(s, c.slot);
+  else if (c.slot === SLOT.last) ev.swapped = switchTo(s, hasSlot(s, s.last) ? s.last : bestSlot(s));
+  // 持っていた投げ物がなくなった、銃を落としたなど
+  if (!hasSlot(s, s.cur)) {
+    s.cur = bestSlot(s);
+    s.swapT = swapTime(s, s.cur);
+  }
+  const kind = heldKind(s);
+  const ready = s.swapT <= 0 && opts.canFire !== false && !c.use;
+  if (kind === 'knife' || kind === 'smoke' || kind === 'flash') {
+    s.fireCd -= dt;
+    s.swapT -= dt;
+    if (!c.fire && !c.scope) s.latch = false;
+    if (kind === 'knife') {
+      if (c.fire && ready && s.fireCd <= 0) {
+        s.fireCd = Math.max(s.fireCd, -dt) + 1 / KNIFE.rate;
+        ev.swing = {
+          origin: { x: s.x, y: s.y + eyeHeight(s), z: s.z },
+          dir: shotDirection(c.yaw, clamp(c.pitch, -1.55, 1.55)),
+        };
+      }
+    } else if ((c.fire || c.scope) && ready && !s.latch) {
+      // 左クリックで遠く、右クリックで近くへ投げる
+      const speed = c.fire ? GRENADES.throwSpeed : GRENADES.lobSpeed;
+      const d = shotDirection(c.yaw, clamp(c.pitch + 0.08, -1.55, 1.55));
+      ev.thrown = {
+        kind,
+        origin: { x: s.x, y: s.y + eyeHeight(s) - 0.1, z: s.z },
+        vel: { x: d.x * speed + s.vx * 0.6, y: d.y * speed + s.vy * 0.3, z: d.z * speed + s.vz * 0.6 },
+      };
+      if (kind === 'smoke') s.nSmoke--;
+      else s.nFlash--;
+      s.latch = true;
+      const back = hasSlot(s, s.last) && s.last !== s.cur ? s.last : bestSlot(s);
+      s.last = s.cur;
+      s.cur = back;
+      s.swapT = swapTime(s, back);
+    }
+    recoverRecoil(s, dt);
+    return ev;
+  }
   const w = heldWeapon(s);
   if (!w) return ev;
   if (c.reload) ev.reloadStarted = startReload(s, w);
@@ -298,4 +403,13 @@ export function equipWeapon(s: WeaponSimState, id: WeaponId) {
   s.reloading = 0;
   s.scoped = false;
   s.swapT = w.swap;
+}
+
+/** 手に持っているものの名前(見た目を選ぶのに使う) */
+export type ItemId = WeaponId | 'knife' | GrenadeKind;
+export function heldItem(s: WeaponSimState): ItemId | null {
+  if (s.cur === SLOT.knife) return 'knife';
+  if (s.cur === SLOT.smoke) return 'smoke';
+  if (s.cur === SLOT.flash) return 'flash';
+  return weaponAt(s.cur === 1 ? s.w1 : s.w2);
 }

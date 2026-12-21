@@ -44,6 +44,8 @@ export const self = {
   /** 設置・解除を続けている秒数と種類(1=設置、2=解除) */
   act: 0,
   actKind: 0,
+  /** フラッシュで見えない残り秒数 */
+  blind: 0,
 };
 
 /** ラウンドの進行(サーバーの写し。オフラインでは練習場のまま) */
@@ -76,6 +78,8 @@ export interface DropView {
 }
 export const world = {
   online: false,
+  /** 部屋を作ったPCの LAN の IP(招待 URL 用) */
+  lan: [] as string[],
   /** 自分のチーム(0 / 1) */
   group: 0,
   round: null as RoundView | null,
@@ -90,12 +94,14 @@ export const G = {
   mouseDown: false,
   keys: {} as Record<string, boolean>,
   /** 次の入力で一度だけ送るもの(キーを押した瞬間の操作) */
-  pend: { fire: false, reload: false, scope: false, slot: 0, drop: false, pickup: false },
+  pend: { fire: false, reload: false, scope: false, slot: 0, drop: false, pickup: false, spec: false },
 
   // 演出用
   vmKick: 0,
   flashT: 0,
   fireT: 9,
+  /** 投げ物を投げた手の動き(秒) */
+  throwT: 0,
   bobT: 0,
   hmT: 0,
   shake: 0,

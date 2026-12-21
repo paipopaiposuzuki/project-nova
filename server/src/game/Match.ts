@@ -6,8 +6,17 @@ import {
   BUY_ZONES,
   DEVICE,
   ECONOMY,
+  KNIFE,
+  KNIFE_INDEX,
   PLAYER,
   ROUND_TIME,
+  SHOP,
+  UTILITY,
+  createGrenade,
+  flashBlindness,
+  shotDirection,
+  shouldDetonate,
+  stepGrenade,
   SITES,
   SPAWNS,
   WEAPONS,
@@ -33,7 +42,12 @@ import {
   weaponAt,
   weaponIndex,
   type Group,
+  type GrenadeSim,
   type HitMsg,
+  type NadeMsg,
+  type SwingMsg,
+  type Swing,
+  type Throw,
   type KillMsg,
   type PlayerCommand,
   type RoundEndReason,
@@ -46,7 +60,7 @@ import {
   type Vec3,
   type WeaponId,
 } from '@nova/shared';
-import { DropState, PlayerState, type MatchState } from '../rooms/MatchState.ts';
+import { DropState, GrenadeState, PlayerState, type MatchState } from '../rooms/MatchState.ts';
 import { BotBrain } from './Bot.ts';
 
 export interface MatchHooks {
@@ -56,6 +70,10 @@ export interface MatchHooks {
   hit?(shooter: string, msg: HitMsg): void;
   /** 全員へ:撃破 */
   kill?(msg: KillMsg): void;
+  /** 全員へ:投げ物の出来事 */
+  nade?(msg: NadeMsg): void;
+  /** 振った人以外へ:ナイフ */
+  swing?(msg: SwingMsg): void;
 }
 
 /** 撃った人が見ていた位置を返す(サーバーの巻き戻し)。Bot や巻き戻しなしでは今の位置 */
@@ -86,13 +104,18 @@ export class Match {
   /** Bot の乱数(テストで固定できる) */
   rng: () => number;
 
+  private grenades = new Map<string, GrenadeSim>();
+  private grenadeSeq = 0;
+
   constructor(
     readonly state: MatchState,
-    opts: { teamSize?: number; rng?: () => number } = {},
+    opts: { teamSize?: number; rng?: () => number; lobby?: boolean } = {},
     private hooks: MatchHooks = {},
   ) {
     this.teamSize = opts.teamSize === 2 ? 2 : 3;
     this.state.round.teamSize = this.teamSize;
+    this.state.lobby = !!opts.lobby;
+    if (opts.lobby) this.state.round.phase = 'lobby';
     this.rng = opts.rng ?? Math.random;
   }
 
@@ -120,6 +143,7 @@ export class Match {
     p.alive = false;
     p.team = sideOf(p.group as Group, Math.max(1, this.round.num));
     this.state.players.set(sid, p);
+    if (!this.state.host) this.state.host = sid;
     const phase = this.round.phase;
     if (phase !== 'waiting' && phase !== 'buy') return p;
     if (phase === 'waiting') this.startMatch();
@@ -137,7 +161,55 @@ export class Match {
     this.state.players.delete(sid);
     this.useHeld.delete(sid);
     this.bots.delete(sid);
-    if (this.humans().length === 0) this.round.phase = 'waiting';
+    if (this.state.host === sid)
+      this.state.host = [...this.state.players.entries()].find(([, o]) => !o.isBot)?.[0] ?? '';
+    if (this.humans().length === 0) this.round.phase = this.state.lobby ? 'lobby' : 'waiting';
+  }
+
+  /* ---------------- 待合室(友達と遊ぶ部屋) ---------------- */
+
+  /** チームを選ぶ(待合室の間だけ。人が teamSize 人いるチームには入れない) */
+  chooseTeam(sid: string, group: Group): boolean {
+    const p = this.state.players.get(sid);
+    if (!p || this.round.phase !== 'lobby') return false;
+    if (this.humans().filter((h) => h.group === group && h !== p).length >= this.teamSize) return false;
+    p.group = group;
+    p.team = sideOf(group, 1);
+    return true;
+  }
+
+  /** 部屋を作った人が開始を押した:足りない分を Bot で埋めて始める */
+  startFromLobby(sid: string): boolean {
+    if (this.round.phase !== 'lobby' || sid !== this.state.host) return false;
+    this.startMatch();
+    return true;
+  }
+
+  /** 試合が終わったら待合室へ戻る(Bot は外す) */
+  private backToLobby() {
+    for (const [sid, p] of [...this.state.players.entries()])
+      if (p.isBot) {
+        this.state.players.delete(sid);
+        this.bots.delete(sid);
+      } else {
+        p.alive = false;
+        p.hasDevice = false;
+        p.team = sideOf(p.group as Group, 1);
+      }
+    this.clearRoundObjects();
+    this.round.phase = 'lobby';
+    this.round.num = 0;
+    this.round.timeLeft = 0;
+  }
+
+  private clearRoundObjects() {
+    this.state.drops.clear();
+    this.dropOwner.clear();
+    this.state.grenades.clear();
+    this.grenades.clear();
+    const d = this.device;
+    d.status = 'none';
+    d.carrier = '';
   }
 
   private addBot(group: Group) {
@@ -223,8 +295,7 @@ export class Match {
     this.fillBots();
     const half = isHalfStart(num);
     if (half) this.lossStreak = [0, 0];
-    this.state.drops.clear();
-    this.dropOwner.clear();
+    this.clearRoundObjects();
     const idx: [number, number] = [0, 0];
     for (const [sid, p] of this.state.players) {
       const g = p.group as Group;
@@ -234,6 +305,8 @@ export class Match {
       if (!p.alive || half || num === 1) {
         initWeapons(p, null, 'classic');
         p.armor = 0;
+        p.nSmoke = 0;
+        p.nFlash = 0;
       } else {
         const w1 = weaponAt(p.w1);
         const w2 = weaponAt(p.w2);
@@ -245,6 +318,7 @@ export class Match {
         }
       }
       p.hasDevice = false;
+      p.blind = 0;
       this.spawn(p, idx[g]++);
       this.useHeld.set(sid, false);
     }
@@ -310,12 +384,14 @@ export class Match {
     if (cmd.drop) this.dropHeld(sid, p);
     if (cmd.pickup) this.pickupNearest(sid, p, true);
     if (ev.shot) this.resolveShot(sid, p, ev.shot, seen);
+    if (ev.swing) this.resolveSwing(sid, p, ev.swing, seen);
+    if (ev.thrown) this.throwGrenade(ev.thrown);
   }
 
   tick(dt: number) {
     this.time += dt;
     const r = this.round;
-    if (r.phase === 'waiting') return;
+    if (r.phase === 'waiting' || r.phase === 'lobby') return;
     // Bot も人と同じ入力で動かす
     for (const [sid, brain] of this.bots) {
       const p = this.state.players.get(sid);
@@ -337,10 +413,15 @@ export class Match {
         if (r.timeLeft <= 0) this.startRound(r.num + 1);
         break;
       case 'matchEnd':
-        if (r.timeLeft <= 0) this.startMatch();
+        if (r.timeLeft <= 0) {
+          if (this.state.lobby) this.backToLobby();
+          else this.startMatch();
+        }
         break;
     }
     this.autoPickups();
+    this.tickGrenades(dt);
+    for (const p of this.state.players.values()) if (p.blind > 0) p.blind = Math.max(0, p.blind - dt);
   }
 
   private tickCombat(dt: number) {
@@ -424,6 +505,113 @@ export class Match {
     void sid;
   }
 
+  /* ---------------- 投げ物 ---------------- */
+
+  private throwGrenade(t: Throw) {
+    const id = `g${++this.grenadeSeq}`;
+    const sim = createGrenade(t.kind, t.origin, t.vel);
+    this.grenades.set(id, sim);
+    const g = new GrenadeState();
+    g.kind = t.kind;
+    Object.assign(g, { x: sim.x, y: sim.y, z: sim.z });
+    this.state.grenades.set(id, g);
+    this.hooks.nade?.({ e: 'throw', x: r3(t.origin.x), y: r3(t.origin.y), z: r3(t.origin.z) });
+  }
+
+  private tickGrenades(dt: number) {
+    for (const [id, g] of this.state.grenades) {
+      if (g.state === 'smoke') {
+        g.left = Math.max(0, g.left - dt);
+        if (g.left <= 0) this.state.grenades.delete(id);
+        continue;
+      }
+      const sim = this.grenades.get(id)!;
+      if (stepGrenade(sim, dt)) this.hooks.nade?.({ e: 'bounce', x: r3(sim.x), y: r3(sim.y), z: r3(sim.z) });
+      g.x = sim.x;
+      g.y = sim.y;
+      g.z = sim.z;
+      if (!shouldDetonate(sim)) continue;
+      this.grenades.delete(id);
+      const at = { x: sim.x, y: sim.y, z: sim.z };
+      if (sim.kind === 'smoke') {
+        g.state = 'smoke';
+        g.left = UTILITY.smoke.duration;
+        this.hooks.nade?.({ e: 'smoke', x: r3(at.x), y: r3(at.y), z: r3(at.z) });
+      } else {
+        this.state.grenades.delete(id);
+        // 向いていた人を盲目にする(味方と投げた本人にも効く)
+        for (const p of this.state.players.values()) {
+          if (!p.alive) continue;
+          const b = flashBlindness(this.eyeOf(p), shotDirection(p.yaw, p.pitch), at);
+          if (b > p.blind) p.blind = b;
+        }
+        this.hooks.nade?.({ e: 'flash', x: r3(at.x), y: r3(at.y), z: r3(at.z) });
+      }
+    }
+  }
+
+  /** 広がっているスモークの中心 */
+  smokes(): Vec3[] {
+    const out: Vec3[] = [];
+    for (const g of this.state.grenades.values())
+      if (g.state === 'smoke') out.push({ x: g.x, y: g.y, z: g.z });
+    return out;
+  }
+
+  /* ---------------- ナイフ ---------------- */
+
+  private resolveSwing(sid: string, p: PlayerState, sw: Swing, seen: SeenFn) {
+    const targets: ShotTarget[] = [];
+    for (const [id, o] of this.state.players) {
+      if (id === sid || !o.alive || o.team === p.team) continue;
+      const v = seen(sid, o);
+      targets.push({ id, feet: { x: v.x, y: v.y, z: v.z }, cr: v.cr });
+    }
+    const r = tracePellet(sw.origin, sw.dir, targets, KNIFE.range);
+    this.hooks.swing?.({ id: sid, hit: !!(r.target || r.normal) });
+    if (!r.target || this.round.phase !== 'combat') return;
+    const at: [number, number, number] = [
+      r3(sw.origin.x + sw.dir.x * r.t),
+      r3(sw.origin.y + sw.dir.y * r.t),
+      r3(sw.origin.z + sw.dir.z * r.t),
+    ];
+    this.damage(
+      sid,
+      p,
+      r.target.id,
+      r.target.part === 'head' ? KNIFE.head : KNIFE.body,
+      r.target.part === 'head',
+      at,
+      KNIFE_INDEX,
+    );
+  }
+
+  /** ダメージを与える(アーマーが半分を引き受ける)。倒したら撃破の処理 */
+  private damage(
+    sid: string,
+    shooter: PlayerState,
+    vid: string,
+    dmg: number,
+    head: boolean,
+    at: [number, number, number],
+    w: number,
+  ) {
+    const v = this.state.players.get(vid);
+    if (!v || !v.alive) return;
+    const after = applyDamage(v.hp, v.armor, dmg);
+    v.hp = after.hp;
+    v.armor = after.armor;
+    const kill = v.hp <= 0;
+    this.hooks.hit?.(sid, { id: vid, dmg, head, kill, at });
+    this.bots.get(vid)?.onHurt(sid);
+    if (kill) {
+      shooter.kills++;
+      shooter.money = addMoney(shooter.money, ECONOMY.killReward);
+      this.onDeath(vid, v);
+      this.hooks.kill?.({ killer: sid, victim: vid, w, head });
+    }
+  }
+
   /* ---------------- 射撃 ---------------- */
 
   private resolveShot(sid: string, shooter: PlayerState, shot: Shot, seen: SeenFn) {
@@ -450,22 +638,15 @@ export class Match {
     // ラウンドが終わったあとの撃ち合いではダメージなし
     if (this.round.phase !== 'combat') return;
     for (const [vid, hit] of sumDamage(results, (part, dist) => damageFor(w, part, dist))) {
-      const v = this.state.players.get(vid);
-      if (!v || !v.alive) continue;
-      const after = applyDamage(v.hp, v.armor, hit.dmg);
-      v.hp = after.hp;
-      v.armor = after.armor;
-      const kill = v.hp <= 0;
       const first = results.findIndex((r) => r.target?.id === vid);
-      this.hooks.hit?.(sid, { id: vid, dmg: hit.dmg, head: hit.head, kill, at: at(first) });
-      this.bots.get(vid)?.onHurt(sid);
-      if (kill) {
-        shooter.kills++;
-        shooter.money = addMoney(shooter.money, ECONOMY.killReward);
-        this.onDeath(vid, v);
-        this.hooks.kill?.({ killer: sid, victim: vid, w: weaponIndex(shot.weapon), head: hit.head });
-      }
+      this.damage(sid, shooter, vid, hit.dmg, hit.head, at(first), weaponIndex(shot.weapon));
     }
+  }
+
+  /** テスト用:その人を倒す */
+  killForTest(sid: string) {
+    const p = this.state.players.get(sid);
+    if (p?.alive) this.onDeath(sid, p);
   }
 
   /** 倒された:いちばん良い武器と装置を落とす */
@@ -593,7 +774,12 @@ export class Match {
     if (!inBox(p.x, p.z, BUY_ZONES[p.team])) return false;
     const price = priceOf(item);
     if (price > p.money) return false;
-    if (item === 'lightArmor' || item === 'fullArmor') {
+    if (item === 'smoke' || item === 'flash') {
+      // 持てる数まで(スモーク1、フラッシュ2)
+      if (item === 'smoke' ? p.nSmoke >= SHOP.smoke.max : p.nFlash >= SHOP.flash.max) return false;
+      if (item === 'smoke') p.nSmoke++;
+      else p.nFlash++;
+    } else if (item === 'lightArmor' || item === 'fullArmor') {
       const a = armorAfterBuy(item, p.armor);
       if (a === null) return false;
       p.armor = a;

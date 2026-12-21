@@ -1,7 +1,7 @@
 // 動作確認の自動化:サーバー(往復200msの遅延を模擬)とクライアントを起動し、ヘッドレスブラウザ2つで確かめる。
 // 使い方: npm run e2e(ポート 2567 と 5173 を使う。LATENCY=0 で遅延なし、E2E_VERBOSE=1 でログ)
 import { spawn } from 'node:child_process';
-import { openPair, sid, teleport, startAiming, serverPlayer, stats } from './duel-lib.mjs';
+import { openPair, sid, teleport, startAiming, serverPlayer, stats, enterGame } from './duel-lib.mjs';
 
 const LATENCY = Number(process.env.LATENCY ?? 200);
 const procs = [];
@@ -181,6 +181,34 @@ try {
     `${shots}発中${hits}発命中、往復${rtt}ms`,
   );
 
+  // 4b. ナイフ:近くの相手を振る
+  await a.evaluate(() => (window.__nova.debug.hooks.beforeCommand = null));
+  await teleport(a, 0, 10);
+  await teleport(b, 0, 8.8);
+  await a.evaluate(() => {
+    const n = window.__nova;
+    n.player.yaw = 0;
+    n.player.pitch = Math.atan2(0.725 - 1.62, 1.2);
+    n.G.pend.slot = 3;
+  });
+  await a.waitForTimeout(1200);
+  const knifeHeld = await a.textContent('#mag');
+  await send(b, 'debug:heal');
+  await a.waitForTimeout(400);
+  await a.evaluate(() => (window.__nova.G.pend.fire = true));
+  await a.waitForTimeout(1200);
+  const hpAfterKnife = (await serverPlayer(a, idb)).hp;
+  check(
+    '4b. 3 でナイフに持ち替え、近くの相手を振ると50',
+    knifeHeld === '—' && hpAfterKnife === 50,
+    `弾数表示「${knifeHeld}」、相手の体力 ${hpAfterKnife}`,
+  );
+  await send(b, 'debug:heal');
+
+  // 主武器に戻す(投げ物は次の購入フェーズで買って 5e で確かめる)
+  await a.evaluate(() => (window.__nova.G.pend.slot = 1));
+  await a.waitForTimeout(600);
+
   // 5. 倒す → ラウンド終了 → 次のラウンド
   const moneyA = await a.evaluate(() => window.__nova.self.money);
   await a.evaluate(() => (window.__nova.G.mouseDown = true));
@@ -216,6 +244,54 @@ try {
   );
   const keptRifle = await a.evaluate(() => document.getElementById('sl1').textContent);
   check('5d. 生き残った人は武器を持ち越す', keptRifle.includes('ライフル'), `「${keptRifle}」`);
+
+  // 5e. 投げ物:購入フェーズに買い、戦闘でフラッシュとスモークを投げる
+  await send(a, 'debug:money', { money: 2000 });
+  await a.waitForTimeout(500);
+  await send(a, 'buy', { weapon: 'flash' });
+  await send(a, 'buy', { weapon: 'smoke' });
+  await a.waitForTimeout(800);
+  const slots = await a.evaluate(() =>
+    [4, 5].map((i) => document.getElementById('sl' + i).textContent).join(' / '),
+  );
+  await skipTo(a, 'combat');
+  await teleport(a, 0, 18);
+  await teleport(b, 0, -6);
+  await a.waitForTimeout(1200);
+  // b は南(a の方)を向く
+  await b.evaluate(() => (window.__nova.player.yaw = Math.PI));
+  await a.evaluate(() => {
+    const n = window.__nova;
+    n.player.yaw = 0;
+    n.player.pitch = 0.1;
+    n.G.pend.slot = 5;
+  });
+  await a.waitForTimeout(1000);
+  await a.evaluate(() => (window.__nova.G.pend.fire = true));
+  await b.waitForFunction(() => window.__nova.self.blind > 0.5, null, { timeout: 6000 }).catch(() => {});
+  const blind = await b.evaluate(() => ({
+    t: window.__nova.self.blind,
+    op: Number(document.getElementById('blind').style.opacity),
+  }));
+  check(
+    '5e. フラッシュを投げると、向いていた相手が盲目になり画面が白くなる',
+    blind.t > 0.5 && blind.op > 0.5,
+    `所持「${slots}」、盲目 ${blind.t.toFixed(2)}秒、白さ ${blind.op.toFixed(2)}`,
+  );
+  await a.evaluate(() => (window.__nova.G.pend.slot = 4));
+  await a.waitForTimeout(1000);
+  await a.evaluate(() => (window.__nova.G.pend.scope = true));
+  const smoke = await a
+    .waitForFunction(
+      () => [...window.__nova.debug.room.state.grenades.values()].some((g) => g.state === 'smoke'),
+      null,
+      { timeout: 8000 },
+    )
+    .then(
+      () => true,
+      () => false,
+    );
+  check('5f. スモークを右クリックで投げると、止まって広がる', smoke);
 
   // 6. 設置と解除
   await skipTo(a, 'combat');
@@ -311,6 +387,59 @@ try {
     again.num === 1 && again.s0 === 0 && again.s1 === 0,
     `ラウンド${again.num} ${again.s0}-${again.s1}`,
   );
+
+  // 9. 待合室:部屋を作り、招待 URL で入り、チームを選んで開始。倒されたら味方を観戦
+  const ctx = async () => {
+    const p = await (await browser.newContext({ viewport: { width: 640, height: 400 } })).newPage();
+    p.on('pageerror', (e) => pair.errors.push(String(e)));
+    await p.addInitScript(() => localStorage.setItem('nova:hq', 'false'));
+    return p;
+  };
+  const host = await ctx();
+  await host.goto('http://localhost:5173/?render=0');
+  await host.waitForFunction(() => !document.getElementById('go').disabled, null, { timeout: 30000 });
+  await host.fill('#pname', 'ホスト');
+  await host.click('#mkRoom2');
+  await host.waitForFunction(() => !document.getElementById('lobby').hidden, null, { timeout: 15000 });
+  const invite = await host.inputValue('#invUrl');
+  const guest = await ctx();
+  // 招待 URL は LAN の IP に置き換わっていることがあるので、テストでは localhost で開く
+  const inv = new URL(invite);
+  await guest.goto(`http://localhost:5173/?room=${inv.searchParams.get('room')}&render=0`);
+  await guest.waitForFunction(() => !document.getElementById('lobby').hidden, null, { timeout: 15000 });
+  await guest.click('#tm0 button');
+  await host.waitForFunction(() => document.querySelectorAll('#tm0 li:not(.bot)').length === 2, null, {
+    timeout: 5000,
+  });
+  const startVisible = [await host.isVisible('#lbStart'), await guest.isVisible('#lbStart')];
+  check(
+    '9a. 部屋を作ると待合室と招待 URL が出て、URL で友達が入りチームを選べる',
+    invite.includes('?room=') && startVisible[0] && !startVisible[1],
+    `URL ${invite}、開始ボタン(作った人 / 友達)${startVisible.join(' / ')}`,
+  );
+  await host.click('#lbStart');
+  await host.waitForFunction(() => window.__nova.debug.room.state.round.phase === 'buy', null, {
+    timeout: 10000,
+  });
+  const lbInfo = await host.evaluate(() => {
+    const s = window.__nova.debug.room.state;
+    return { size: s.players.size, bots: [...s.players.values()].filter((p) => p.isBot).map((p) => p.group) };
+  });
+  await enterGame(guest);
+  const guestLocked = await guest.evaluate(() => window.__nova.G.locked);
+  check(
+    '9b. 開始すると足りない分を Bot で埋めて2対2が始まり、友達も入れる',
+    lbInfo.size === 4 && lbInfo.bots.every((g) => g === 1) && guestLocked,
+    `${lbInfo.size}人、Bot のチーム ${lbInfo.bots.join(',')}`,
+  );
+  await send(guest, 'debug:kill');
+  await guest
+    .waitForFunction(() => !document.getElementById('spec').hidden, null, { timeout: 5000 })
+    .catch(() => {});
+  const specText = await guest.textContent('#spec');
+  check('9c. 倒されると生きている味方を観戦する', specText.includes('ホスト'), `「${specText}」`);
+  await host.close();
+  await guest.close();
 
   check('ページのエラーなし', pair.errors.length === 0, pair.errors.join(' / '));
 } catch (e) {

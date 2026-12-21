@@ -60,8 +60,10 @@ export const SHOP = {
 } as const;
 
 export const UTILITY = {
-  smoke: { diameter: 6, duration: 15 },
-  flash: { fuse: 1, maxBlind: 2 },
+  /** スモーク:止まるか2秒たつと広がる */
+  smoke: { diameter: 6, duration: 15, maxFuse: 2 },
+  /** フラッシュ:投げて1秒後に炸裂。向いていた相手を最大2秒盲目に(味方にも効く)。full の距離までは全力、far で効かなくなる */
+  flash: { fuse: 1, maxBlind: 2, full: 15, far: 40 },
 } as const;
 
 /**

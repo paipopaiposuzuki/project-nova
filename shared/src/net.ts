@@ -59,3 +59,26 @@ export interface KillMsg {
 export interface BuyMsg {
   weapon: string;
 }
+
+/** サーバー → 全員:投げ物の出来事(音と演出) */
+export interface NadeMsg {
+  /** 'throw' | 'bounce' | 'flash' | 'smoke' */
+  e: string;
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** サーバー → 撃った人以外:ナイフを振った(音) */
+export interface SwingMsg {
+  id: string;
+  hit: boolean;
+}
+
+/** サーバー → 入った人:部屋を作ったPCの LAN の IP(招待 URL の localhost を置き換えるため) */
+export interface HelloMsg {
+  lan: string[];
+}
+
+/** 撃破の武器の番号:ナイフ */
+export const KNIFE_INDEX = -1;

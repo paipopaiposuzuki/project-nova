@@ -3,13 +3,14 @@
  * 敵の目と光は試作どおりオレンジ、味方の目はシアン。位置は約100ms遅らせて補間した値。
  */
 import * as THREE from 'three';
-import { weaponAt, type ShotTarget, type WeaponId } from '@nova/shared';
+import { heldItem, type ItemId, type ShotTarget, type WeaponSimState } from '@nova/shared';
+import { S, at } from './audio.ts';
 import { armorBase, buildDroneBody, eyeBase, shatter } from './drones.ts';
 import { sparks } from './fx.ts';
 import { scene } from './render.ts';
 import { self } from './state.ts';
 import { HDR } from './util.ts';
-import { buildGun } from './viewmodel.ts';
+import { buildItem } from './viewmodel.ts';
 
 /** サーバーの PlayerState(クライアント側の写し)のうち表示に使うもの */
 export interface RemoteState {
@@ -19,6 +20,8 @@ export interface RemoteState {
   w1: number;
   w2: number;
   cur: number;
+  isBot?: boolean;
+  group?: number;
 }
 
 /** 補間した値を読む関数(Predict.value) */
@@ -31,7 +34,10 @@ interface Remote {
   body: THREE.Group;
   aim: THREE.Group;
   gun: THREE.Group | null;
-  gunId: WeaponId | null;
+  gunId: ItemId | null;
+  /** 足音用:前の位置と歩いた距離 */
+  last: THREE.Vector3;
+  stepD: number;
   armor: THREE.MeshStandardMaterial;
   eye: THREE.MeshBasicMaterial;
   team: string;
@@ -77,6 +83,8 @@ export function addRemote(id: string, st: RemoteState) {
     aim,
     gun: null,
     gunId: null,
+    last: new THREE.Vector3(),
+    stepD: 0,
     armor,
     eye,
     team: '',
@@ -109,7 +117,7 @@ export function remoteKilled(id: string) {
   r.root.visible = false;
 }
 
-function setGun(r: Remote, id: WeaponId | null) {
+function setGun(r: Remote, id: ItemId | null) {
   if (r.gunId === id) return;
   if (r.gun) {
     r.aim.remove(r.gun);
@@ -120,7 +128,7 @@ function setGun(r: Remote, id: WeaponId | null) {
   r.gunId = id;
   r.gun = null;
   if (!id) return;
-  const g = buildGun(id).g;
+  const g = buildItem(id).g;
   g.rotation.y = Math.PI;
   g.position.set(0, -0.08, 0.22);
   r.aim.add(g);
@@ -155,8 +163,43 @@ export function updateRemotes(dt: number, time: number, value: ValueFn) {
       const k = 1 - r.spawn / 0.6;
       r.body.scale.set(1, crouch * Math.max(0.01, 1 - (1 - k) ** 3), 1);
     } else r.body.scale.set(1, crouch, 1);
-    setGun(r, weaponAt(r.st.cur === 1 ? r.st.w1 : r.st.w2));
+    setGun(r, heldItem(r.st as unknown as WeaponSimState));
+    // 走っている人の足音(歩き・しゃがみは静か。自分と同じく 4.5m/s より速いとき)
+    const moved = Math.hypot(r.pos.x - r.last.x, r.pos.z - r.last.z);
+    const speed = dt > 0 ? moved / dt : 0;
+    if (speed > 4.5 && speed < 12 && Math.abs(r.pos.y - r.last.y) < 0.05) {
+      r.stepD += moved;
+      if (r.stepD > 2.3) {
+        r.stepD = 0;
+        at(r.pos, 9, () => S.step());
+      }
+    } else r.stepD = 1.6;
+    r.last.copy(r.pos);
+    if (r.id === hiddenId) r.root.visible = false;
   }
+}
+
+/** 観戦中の相手の体は隠す(カメラが体の中に入るため) */
+let hiddenId = '';
+export function hideRemote(id: string) {
+  hiddenId = id;
+}
+
+/** 観戦用:その人の今見えている目の位置と向き */
+export function remoteEye(
+  id: string,
+): { x: number; y: number; z: number; yaw: number; pitch: number } | null {
+  const r = remotes.get(id);
+  if (!r || !r.st.alive) return null;
+  return { x: r.pos.x, y: r.pos.y + 1.62 - 0.5 * r.cr, z: r.pos.z, yaw: r.yaw, pitch: -r.aim.rotation.x };
+}
+
+/** 生きている味方の一覧(観戦の切り替え用) */
+export function aliveAllies(): { id: string; name: string }[] {
+  const out: { id: string; name: string }[] = [];
+  for (const r of remotes.values())
+    if (r.st.alive && r.st.team === self.team) out.push({ id: r.id, name: r.st.name });
+  return out;
 }
 
 /** 予測の弾道用:見えている位置の相手 */

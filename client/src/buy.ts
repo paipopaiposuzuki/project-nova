@@ -1,26 +1,28 @@
 /** 購入画面(試作と同じ。お金と購入フェーズはフェーズ3で入れる)。 */
 import * as THREE from 'three';
 import {
+  GRENADES,
   SHOP,
+  UTILITY,
   WEAPONS,
   WEAPON_IDS,
   armorAfterBuy,
   priceOf,
+  type ItemId,
   type ShopItem,
-  type WeaponId,
 } from '@nova/shared';
 import { S } from './audio.ts';
 import { lock } from './input.ts';
 import { buyItem } from './session.ts';
 import { G, self, sim, world } from './state.ts';
 import { $, V3, clamp } from './util.ts';
-import { buildGun } from './viewmodel.ts';
+import { buildItem } from './viewmodel.ts';
 
-let thumbs: Partial<Record<WeaponId, string>> = {};
+let thumbs: Partial<Record<ItemId, string>> = {};
 
 /** 武器のモデルを横から描いた絵を作る */
 export function makeThumbs() {
-  const out: Partial<Record<WeaponId, string>> = {};
+  const out: Partial<Record<ItemId, string>> = {};
   try {
     const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     r.setSize(480, 200, false);
@@ -38,8 +40,8 @@ export function makeThumbs() {
     s.add(rl2);
     const c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 20);
     const A = 480 / 200;
-    for (const k of WEAPON_IDS) {
-      const g = buildGun(k).g;
+    for (const k of [...WEAPON_IDS, 'smoke', 'flash'] as const) {
+      const g = buildItem(k).g;
       s.add(g);
       const box = new THREE.Box3().setFromObject(g);
       const ctr = box.getCenter(V3());
@@ -71,13 +73,15 @@ function canBuy(item: ShopItem): boolean {
   if (item === 'lightArmor' || item === 'fullArmor') {
     if (armorAfterBuy(item, self.armor) === null) return false;
   }
+  if (item === 'smoke' && sim().nSmoke >= SHOP.smoke.max) return false;
+  if (item === 'flash' && sim().nFlash >= SHOP.flash.max) return false;
   return priceOf(item) <= self.money;
 }
 
 let shownKey = '';
 function renderCards() {
   const s = sim();
-  shownKey = `${self.money}/${s.w1}/${s.w2}/${self.armor}/${world.round?.phase}`;
+  shownKey = `${self.money}/${s.w1}/${s.w2}/${self.armor}/${s.nSmoke}/${s.nFlash}/${world.round?.phase}`;
   $('buyMoney').textContent = world.online ? self.money.toLocaleString() : '練習場は無料';
   const price = (p: number) => (!world.online ? '無料' : p ? p.toLocaleString() : '無料');
   for (const slot of [1, 2] as const) {
@@ -101,6 +105,23 @@ function renderCards() {
       return `<button class="card${eq ? ' eq' : ''}" data-k="${k}"${canBuy(k) ? '' : ' disabled'}>${eq ? '<span class="eqb">装備中</span>' : ''}<span class="arm">+${a}</span><span class="top"><strong>${k === 'lightArmor' ? 'ライトアーマー' : 'フルアーマー'}</strong><span class="cp">${price(SHOP[k].price)}</span></span><span class="bar">耐久<b><i style="width:${a * 2}%"></i></b></span></button>`;
     })
     .join('');
+  renderNades();
+}
+
+function renderNades() {
+  const s = sim();
+  const price = (p: number) => (!world.online ? '無料' : p.toLocaleString());
+  $('cards4').innerHTML = (['smoke', 'flash'] as const)
+    .map((k) => {
+      const have = k === 'smoke' ? s.nSmoke : s.nFlash;
+      const max = SHOP[k].max;
+      const desc =
+        k === 'smoke'
+          ? `直径${UTILITY.smoke.diameter}m・${UTILITY.smoke.duration}秒`
+          : `向いた相手を最大${UTILITY.flash.maxBlind}秒盲目に`;
+      return `<button class="card${have ? ' eq' : ''}" data-k="${k}"${canBuy(k) ? '' : ' disabled'}>${have ? `<span class="eqb">${have} / ${max}</span>` : ''}${thumbs[k] ? `<img src="${thumbs[k]}" alt="">` : ''}<span class="top"><strong>${GRENADES[k].name}</strong><span class="cp">${price(SHOP[k].price)}</span></span><span class="bar">${desc}</span></button>`;
+    })
+    .join('');
 }
 
 /** 開いている間、お金や装備が変わったら描き直す。購入フェーズが終わったら閉じる */
@@ -112,7 +133,10 @@ export function refreshBuy() {
     return;
   }
   const s = sim();
-  if (shownKey !== `${self.money}/${s.w1}/${s.w2}/${self.armor}/${world.round?.phase}`) renderCards();
+  if (
+    shownKey !== `${self.money}/${s.w1}/${s.w2}/${self.armor}/${s.nSmoke}/${s.nFlash}/${world.round?.phase}`
+  )
+    renderCards();
 }
 
 export function openBuy() {
@@ -125,7 +149,7 @@ export function closeBuy() {
   G.buyOpen = false;
   $('buy').hidden = true;
 }
-for (const id of ['cards1', 'cards2', 'cards3'])
+for (const id of ['cards1', 'cards2', 'cards3', 'cards4'])
   $(id).addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('.card');
     if (!b || b.disabled) return;

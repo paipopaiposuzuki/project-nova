@@ -915,3 +915,178 @@ input[type='range'] {
   color: #9fdcff;
   padding: 8px 0;
 }
+/* ---------- フェーズ4:入口・待合室・投げ物の効果・観戦 ---------- */
+label.nm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--dim);
+  margin: 0 0 14px;
+  max-width: 360px;
+}
+label.nm input {
+  flex: 1;
+  min-height: 40px;
+  padding: 0 12px;
+  background: rgba(7, 12, 26, 0.8);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  align-items: center;
+}
+.entry .sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+button.sec {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  background: rgba(46, 230, 255, 0.08);
+  color: var(--ink);
+  cursor: pointer;
+}
+button.sec:hover {
+  border-color: var(--cy);
+}
+button.sec:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+#entryMsg {
+  margin-top: 12px;
+  min-height: 1.4em;
+}
+#lobby {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  /* 小さい画面でも開始ボタンまでスクロールできるように */
+  display: flex;
+  overflow: auto;
+  padding: 20px;
+  background: radial-gradient(ellipse at 50% 30%, rgba(10, 20, 45, 0.82), rgba(3, 5, 12, 0.92));
+}
+#lobby[hidden] {
+  display: none;
+}
+#lobby .lb {
+  width: min(760px, 100%);
+  margin: auto;
+}
+#lobby h2 {
+  font-size: 22px;
+}
+.inv {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+.inv input {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 12px;
+  background: rgba(7, 12, 26, 0.8);
+  border: 1px solid var(--line);
+  color: var(--cy);
+  font:
+    600 14px 'Chakra Petch',
+    monospace;
+}
+.teams {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 16px 0 8px;
+}
+.tm {
+  border: 1px solid var(--line);
+  padding: 12px 14px;
+  background: rgba(7, 12, 26, 0.6);
+}
+.tm h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.tm h3 small {
+  font-weight: 400;
+  color: var(--dim);
+  margin-left: 6px;
+}
+#tm0 h3 {
+  color: var(--cy);
+}
+#tm1 h3 {
+  color: var(--mg);
+}
+.tm ol {
+  margin: 0 0 10px;
+  padding-left: 1.4em;
+  min-height: 4.8em;
+  font-size: 14px;
+}
+.tm li.me {
+  color: var(--hd);
+}
+.tm li.bot {
+  color: var(--dim);
+}
+#lbStart {
+  margin-top: 10px;
+  min-height: 52px;
+  padding: 0 34px;
+  border: 0;
+  background: var(--cy);
+  color: #031018;
+  font-weight: 700;
+  font-size: 17px;
+  cursor: pointer;
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 0 100%);
+  box-shadow: 0 0 24px rgba(46, 230, 255, 0.5);
+}
+#lbStart[hidden] {
+  display: none;
+}
+#blind {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: #fff;
+  opacity: 0;
+}
+#smokeScr {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: #6d7590;
+  opacity: 0;
+}
+#spec {
+  position: absolute;
+  left: 50%;
+  top: 132px;
+  transform: translateX(-50%);
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--glass);
+  border: 1px solid var(--line);
+  padding: 6px 16px;
+}
+#slots span:empty {
+  display: none;
+}
+/* 枠が5つになったので、名前は折り返さず、行ごと折り返す */
+#slots {
+  flex-wrap: wrap;
+}
+#slots span {
+  white-space: nowrap;
+}

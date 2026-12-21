@@ -15,7 +15,10 @@ import {
   equipWeapon,
   stepOptionsFor,
   stepPlayer,
+  type HelloMsg,
   type HitMsg,
+  type NadeMsg,
+  type SwingMsg,
   type ShopItem,
   type KillMsg,
   type PlayerCommand,
@@ -33,15 +36,32 @@ import {
   type ValueFn,
 } from './others.ts';
 import { G, newSim, player, self, world, type DeviceView, type DropView, type RoundView } from './state.ts';
-import { addDrop, clearDrops, removeDrop } from './props.ts';
+import {
+  addDrop,
+  addGrenade,
+  clearDrops,
+  clearGrenades,
+  removeDrop,
+  removeGrenade,
+  updateGrenades,
+  type GrenadeView,
+} from './props.ts';
 import { $ } from './util.ts';
-import { onHitConfirm, onKillMsg, presentLocalStep, presentRemoteShot, remoteShotCount } from './weapon.ts';
+import {
+  onHitConfirm,
+  onKillMsg,
+  presentLocalStep,
+  presentNade,
+  presentRemoteShot,
+  presentRemoteSwing,
+  remoteShotCount,
+} from './weapon.ts';
 
 /** 予測で照合するフィールド(shared の PlayerSimState と同じ) */
 const SIM_FIELDS = [
   'x', 'y', 'z', 'vx', 'vy', 'vz', 'ground', 'cr',
   'w1', 'w2', 'cur', 'last', 'ammo1', 'ammo2', 'fireCd', 'reloading', 'rStage', 'swapT', 'scoped',
-  'recP', 'recY', 'spray', 'sprayIdle', 'shots', 'latch',
+  'recP', 'recY', 'spray', 'sprayIdle', 'shots', 'latch', 'nSmoke', 'nFlash',
 ] as const; // prettier-ignore
 
 /** サーバーの PlayerState のクライアント側の写し */
@@ -58,6 +78,7 @@ type ServerPlayer = PlayerSimState &
     act: number;
     actKind: number;
     group: number;
+    blind: number;
   };
 
 export function serverUrl(): string {
@@ -188,6 +209,7 @@ function updateOnline() {
     self.hasDevice = p.hasDevice;
     self.act = p.act;
     self.actKind = p.actKind;
+    self.blind = p.blind;
     world.group = p.group;
     if (self.team !== p.team) {
       self.team = p.team as 'attack' | 'defense';
@@ -198,19 +220,26 @@ function updateOnline() {
   $('rtt').textContent = String(Math.round(room.clock.smoothedRtt()));
 }
 
-/** URL に ?room=ID があればそのルームへ、なければ空いているルームへ入る。つながらなければオフラインのまま */
-export async function connect(name: string) {
+/** 入り方:部屋を作る(友達と遊ぶ。待合室で集まってから始める)/ URL の部屋に入る / すぐ遊ぶ(Bot と、空いている部屋へ) */
+export type ConnectMode = { create: { size: 2 | 3 } } | { join: string } | { quick: { size: 2 | 3 } };
+
+/** つながったら true。失敗したらオフラインのまま */
+export async function connect(name: string, mode: ConnectMode): Promise<boolean> {
   const status = $('net');
+  status.textContent = '接続中…';
   try {
     const client = new Client(serverUrl());
-    const roomId = new URLSearchParams(location.search).get('room');
-    const r = roomId
-      ? await client.joinById(roomId, { name })
-      : await client.joinOrCreate(ROOM_NAME, { name });
+    const r =
+      'create' in mode
+        ? await client.create(ROOM_NAME, { name, size: mode.create.size, private: true })
+        : 'join' in mode
+          ? await client.joinById(mode.join, { name })
+          : await client.joinOrCreate(ROOM_NAME, { name, size: mode.quick.size });
     room = r;
     predict = Predict.get(r, { mode: 'lerp', delay: INTERP_DELAY_MS });
     predict.attachAll('players', { fields: ['x', 'y', 'z', 'cr'], mode: 'lerp', snap: 3 });
     predict.attachAll('players', { fields: ['yaw', 'pitch'], mode: 'lerp', angle: true });
+    predict.attachAll('grenades', { fields: ['x', 'y', 'z'], mode: 'lerp', snap: 4 });
     input = r.input({ mode: 'reliable' });
     status.textContent = '接続しました';
     $('room-id').textContent = r.roomId;
@@ -237,9 +266,14 @@ export async function connect(name: string) {
       world.drops.delete(id as string);
       removeDrop(id as string);
     });
+    cb.onAdd('grenades', (g: unknown, id: unknown) => addGrenade(id as string, g as GrenadeView));
+    cb.onRemove('grenades', (_g: unknown, id: unknown) => removeGrenade(id as string));
     r.onMessage('shot', (m: ShotMsg) => presentRemoteShot(m));
     r.onMessage('hit', (m: HitMsg) => onHitConfirm(m));
     r.onMessage('kill', (m: KillMsg) => onKillMsg(m, r.sessionId));
+    r.onMessage('nade', (m: NadeMsg) => presentNade(m));
+    r.onMessage('swing', (m: SwingMsg) => presentRemoteSwing(m));
+    r.onMessage('hello', (m: HelloMsg) => (world.lan = m.lan ?? []));
     r.onLeave(() => {
       status.textContent = '切断されました';
       room = null;
@@ -249,6 +283,7 @@ export async function connect(name: string) {
       selfState = null;
       clearRemotes();
       clearDrops();
+      clearGrenades();
       world.online = false;
       world.round = null;
       world.device = null;
@@ -257,16 +292,43 @@ export async function connect(name: string) {
       self.alive = true;
       $('modeL').textContent = '練習場';
     });
+    return true;
   } catch {
     status.textContent = 'オフライン';
+    return false;
   }
 }
+
+/** 待合室の表示に使う */
+export function lobbyInfo() {
+  if (!room) return null;
+  const st = room.state as unknown as {
+    host: string;
+    lobby: boolean;
+    round: RoundView;
+    players: Map<string, ServerPlayer & { isBot: boolean; group: number }>;
+  };
+  const players: { id: string; name: string; group: number; isBot: boolean }[] = [];
+  st.players?.forEach((p, id) => players.push({ id, name: p.name, group: p.group, isBot: p.isBot }));
+  return {
+    roomId: room.roomId,
+    me: room.sessionId,
+    host: st.host,
+    lobby: st.lobby,
+    phase: st.round?.phase ?? '',
+    teamSize: st.round?.teamSize ?? 3,
+    players,
+  };
+}
+export const chooseTeam = (group: 0 | 1) => room?.send('team', { group });
+export const startMatch = () => room?.send('start');
 
 /** 毎フレーム:自分を進め、他プレイヤーを補間する */
 export function updateSession(dt: number, time: number) {
   if (room && predict) {
     updateOnline();
     updateRemotes(dt, time, remoteValue);
+    updateGrenades(dt, time, (g, f) => predict!.value(g, f));
   } else offline.update(dt);
 }
 

@@ -16,7 +16,7 @@ import {
 } from '../src/index.ts';
 
 function newPlayer(primary: WeaponId | null = 'rifle', secondary: WeaponId = 'classic'): PlayerSimState {
-  const s = { ...createMoveState(0, 0, 26) } as PlayerSimState;
+  const s = { ...createMoveState(0, 0, 26), nSmoke: 0, nFlash: 0 } as PlayerSimState;
   initWeapons(s, primary, secondary);
   s.shots = 0;
   return s;
@@ -66,10 +66,10 @@ describe('stepPlayer: 射撃', () => {
     run(s, { fire: false }, 1);
     expect(run(s, { fire: true }, 20).length).toBe(1);
   });
-  it('Q(slot=3)で直前の武器に戻る', () => {
+  it('Q(slot=9)で直前の武器に戻る', () => {
     const s = newPlayer();
     run(s, { slot: 2 }, 1);
-    run(s, { slot: 3 }, 1);
+    run(s, { slot: 9 }, 1);
     expect(s.cur).toBe(1);
   });
   it('スコープはスナイパーだけ', () => {
@@ -147,5 +147,48 @@ describe('stepPlayer: ラウンドの条件', () => {
     const shots = run(s, { forward: 1, use: true, fire: true }, 30);
     expect(s.z).toBe(z0);
     expect(shots).toHaveLength(0);
+  });
+});
+
+describe('stepPlayer: ナイフと投げ物', () => {
+  it('3でナイフに持ち替え、持ち替え後に振れる(毎秒2回)', () => {
+    const s = newPlayer();
+    run(s, { slot: 3 }, 1);
+    expect(s.cur).toBe(3);
+    let swings = 0;
+    for (let i = 0; i < 60; i++)
+      if (stepPlayer(s, { ...emptyCommand(), fire: true }, MOVE_DT, 1).swing) swings++;
+    // 持ち替え0.4秒のあと0.6秒で2回
+    expect(swings).toBe(2);
+  });
+  it('持っていない投げ物には持ち替えられない', () => {
+    const s = newPlayer();
+    run(s, { slot: 4 }, 1);
+    expect(s.cur).toBe(1);
+  });
+  it('スモークを持って左クリックで投げると数が減り、元の武器に戻る', () => {
+    const s = newPlayer();
+    s.nSmoke = 1;
+    run(s, { slot: 4 }, 1);
+    expect(s.cur).toBe(4);
+    let thrown = null;
+    for (let i = 0; i < 40 && !thrown; i++)
+      thrown = stepPlayer(s, { ...emptyCommand(), fire: true }, MOVE_DT, 1).thrown;
+    expect(thrown?.kind).toBe('smoke');
+    expect(Math.hypot(thrown!.vel.x, thrown!.vel.y, thrown!.vel.z)).toBeGreaterThan(15);
+    expect(s.nSmoke).toBe(0);
+    expect(s.cur).toBe(1);
+  });
+  it('右クリックは近くへ投げる。フラッシュ2個は続けて投げられる', () => {
+    const s = newPlayer();
+    s.nFlash = 2;
+    run(s, { slot: 5 }, 1);
+    let first = null;
+    for (let i = 0; i < 40 && !first; i++)
+      first = stepPlayer(s, { ...emptyCommand(), scope: true }, MOVE_DT, 1).thrown;
+    expect(Math.hypot(first!.vel.x, first!.vel.z)).toBeLessThan(9);
+    expect(s.nFlash).toBe(1);
+    run(s, { slot: 5 }, 1);
+    expect(s.cur).toBe(5);
   });
 });

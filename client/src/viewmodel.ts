@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { WEAPONS, ammoOf, type WeaponId } from '@nova/shared';
+import { WEAPONS, ammoOf, heldItem, type ItemId, type WeaponId } from '@nova/shared';
 import { addCasing } from './fx.ts';
 import { vmScene } from './render.ts';
 import { G, curWeapon, sim, wid } from './state.ts';
@@ -100,7 +100,7 @@ type AnimKey = 'bolt' | 'mag' | 'pump' | 'sbolt' | 'slide' | 'drum' | 'hammer';
 export interface LeftHand {
   f?: number;
   y?: number;
-  mode?: 'vert' | 'pistol';
+  mode?: 'vert' | 'pistol' | 'none';
   parent?: THREE.Object3D;
 }
 export interface GunInfo {
@@ -385,6 +385,7 @@ export function addHands(info: GunInfo) {
   RB(rh, 0.008, 0.004, 0.03, M.glow, 0.044, -0.028, -0.005, 0.001);
   arm(rh, V3(0.02, -0.095, 0.03), V3(0.2, -0.75, 0.62), 0.5);
   const L = info.lh;
+  if (L?.mode === 'none') return;
   if (L && !L.mode) {
     // 左手:ハンドガードを下から支える
     const lh = grp(L.parent || g, 0, L.y, -L.f!);
@@ -412,14 +413,74 @@ export function addHands(info: GunInfo) {
   }
 }
 
+/**
+ * ナイフ(試作にないので、試作の材質と輪郭の作り方で新しく作った)。刃は f の正の向き(画面奥)。
+ */
+// prettier-ignore
+function buildKnife(): GunInfo {
+  const g = new THREE.Group();
+  const M = GM;
+  // 刃:輪郭を押し出す
+  prof(g, [[0.03, 0.012], [0.21, 0.012], [0.27, 0.0], [0.21, -0.016], [0.03, -0.016]], 0.006, M.metal, 0, 0.0012);
+  // 刃の背の光るライン
+  RB(g, 0.0075, 0.003, 0.17, M.glow, 0, 0.011, -0.12, 0.001);
+  // つば
+  RB(g, 0.022, 0.05, 0.012, M.panel, 0, -0.002, -0.028, 0.003);
+  // 柄
+  prof(g, [[-0.09, 0.012], [0.025, 0.012], [0.025, -0.018], [-0.09, -0.02], [-0.1, -0.004]], 0.026, M.dark);
+  for (let i = 0; i < 3; i++) RB(g, 0.028, 0.004, 0.012, M.panel, 0, -0.003, 0.02 + i * 0.028, 0.001);
+  RB(g, 0.028, 0.008, 0.008, M.glow, 0, -0.003, 0.098, 0.002);
+  // 右手で握れる高さへ下げる
+  for (const c of g.children) c.position.y -= 0.045;
+  return { g, muzzle: 0.27, my: 0, disp: null, eject: null, lh: { mode: 'none' }, anim: {} };
+}
+
+/** 投げ物:筒に色の帯(スモークはシアン、フラッシュは黄色)とピン */
+// prettier-ignore
+function buildGrenade(kind: 'smoke' | 'flash'): GunInfo {
+  const g = new THREE.Group();
+  const M = GM;
+  const band = kind === 'smoke' ? M.glow : M.warn;
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.11, 20), kind === 'smoke' ? M.panel : M.shell);
+  body.position.set(0, 0.03, -0.02);
+  g.add(body);
+  for (const y of [-0.005, 0.065]) {
+    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.0305, 0.0305, 0.008, 20), band);
+    r.position.set(0, y, -0.02);
+    g.add(r);
+  }
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.022, 16), M.metal);
+  cap.position.set(0, 0.096, -0.02);
+  g.add(cap);
+  RB(g, 0.008, 0.06, 0.014, M.metal, 0.024, 0.06, -0.02, 0.003, 0, 0, -0.25);
+  const pin = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0025, 6, 18), M.metal);
+  pin.position.set(-0.022, 0.1, -0.02);
+  pin.rotation.y = Math.PI / 2;
+  g.add(pin);
+  for (const c of g.children) c.position.y -= 0.07;
+  return { g, muzzle: 0.1, my: 0.03, disp: null, eject: null, lh: { mode: 'none' }, anim: {} };
+}
+
+/** 手に持てるものの見た目(銃・ナイフ・投げ物) */
+export function buildItem(id: ItemId): GunInfo {
+  if (id === 'knife') return buildKnife();
+  if (id === 'smoke' || id === 'flash') return buildGrenade(id);
+  return buildGun(id);
+}
+
 /* ---------- 手元のシーン ---------- */
 const vm = new THREE.Group();
 vmScene.add(vm);
 /** 手元の武器の位置 [x, y, z, 内向きの角度] */
-export const VMB: Record<1 | 2, readonly [number, number, number, number]> = {
+export const VMB: Record<1 | 2 | 3 | 4, readonly [number, number, number, number]> = {
   1: [0.16, -0.17, -0.62, 0.08],
   2: [0.12, -0.13, -0.52, 0.06],
+  // ナイフと投げ物(仕様になし)
+  3: [0.14, -0.15, -0.42, 0.12],
+  4: [0.13, -0.16, -0.4, 0.1],
 };
+const vmbFor = (id: ItemId | null) =>
+  id === 'knife' ? VMB[3] : id === 'smoke' || id === 'flash' ? VMB[4] : VMB[id ? WEAPONS[id].slot : 2];
 vmScene.add(new THREE.HemisphereLight(0x8fbfff, 0x1a1030, 1.4));
 {
   const vmKey = new THREE.DirectionalLight(0xffffff, 2.2);
@@ -460,7 +521,7 @@ const dispG = ctx2d(dispC);
 const dispT = toTex(dispC, false);
 const dispMat = new THREE.MeshBasicMaterial({ map: dispT, color: HDR(1.6, 1.6, 1.6) });
 let gunInfo: GunInfo | null = null;
-let shownId: WeaponId | null = null;
+let shownId: ItemId | null = null;
 let dispVal = -1;
 
 function drawDisp(n: number, max: number) {
@@ -482,8 +543,8 @@ export function buildVM() {
     if (o instanceof THREE.Mesh && o.parent !== flash) o.geometry.dispose();
   });
   vm.clear();
-  const id = wid();
-  const info = buildGun(id);
+  const id = heldItem(sim()) ?? 'classic';
+  const info = buildItem(id);
   vm.add(info.g);
   addHands(info);
   if (info.disp) {
@@ -492,9 +553,11 @@ export function buildVM() {
     d.rotation.y = -Math.PI / 2;
     info.g.add(d);
   }
-  flash.position.set(0, info.my, -info.muzzle - 0.05);
-  flash.scale.setScalar(WEAPONS[id].slot === 2 ? 0.14 : id === 'shotgun' || id === 'sniper' ? 0.3 : 0.2);
-  info.g.add(flash);
+  if (id !== 'knife' && id !== 'smoke' && id !== 'flash') {
+    flash.position.set(0, info.my, -info.muzzle - 0.05);
+    flash.scale.setScalar(WEAPONS[id].slot === 2 ? 0.14 : id === 'shotgun' || id === 'sniper' ? 0.3 : 0.2);
+    info.g.add(flash);
+  }
   gunInfo = info;
   shownId = id;
   dispVal = -1;
@@ -516,11 +579,11 @@ export function onFireVM() {
 
 // 可動部:撃つとスライドやボルトが動き、リロードでマガジンが抜けて入る
 function animGun(dt: number) {
-  if (!gunInfo) return;
+  G.fireT += dt;
+  if (!gunInfo || !isGun(shownId)) return;
   const a = gunInfo.anim;
   const id = wid();
   const w = WEAPONS[id];
-  G.fireT += dt;
   const fireT = G.fireT;
   const kick = Math.max(0, 1 - fireT / Math.min(0.075, 0.7 / w.rate));
   const s = sim();
@@ -576,9 +639,14 @@ function animGun(dt: number) {
 }
 
 /** 毎フレーム:揺れ・反動・持ち替え・リロードの姿勢と可動部 */
+const isGun = (id: ItemId | null): id is WeaponId =>
+  !!id && id !== 'knife' && id !== 'smoke' && id !== 'flash';
+
 export function updateViewmodel(dt: number) {
-  // 持っている武器が変わったら(持ち替え・購入・サーバーの訂正)作り直す
-  if (wid() !== shownId) buildVM();
+  // 持っているものが変わったら(持ち替え・購入・投げた・サーバーの訂正)作り直す
+  const held = heldItem(sim()) ?? 'classic';
+  if (held !== shownId) buildVM();
+  const gun = isGun(held);
   const w = curWeapon();
   const m = sim();
   const hs = Math.hypot(m.vx, m.vz);
@@ -586,24 +654,41 @@ export function updateViewmodel(dt: number) {
   G.vmKick = Math.max(0, G.vmKick - dt * 9);
   G.swayX *= Math.exp(-dt * 8);
   G.swayY *= Math.exp(-dt * 8);
-  const rl = m.reloading > 0 ? Math.sin(clamp((w.reload - m.reloading) / w.reload, 0, 1) * Math.PI) : 0;
-  const sw = m.swapT > 0 ? m.swapT / w.swap : 0;
+  const rl =
+    gun && m.reloading > 0 ? Math.sin(clamp((w.reload - m.reloading) / w.reload, 0, 1) * Math.PI) : 0;
+  const swapMax = gun ? w.swap : 0.4;
+  const sw = m.swapT > 0 ? Math.min(1, m.swapT / swapMax) : 0;
   const bob = Math.min(1, hs / 4);
   const br = Math.sin(G.time * 1.6) * 0.002;
-  const base = VMB[w.slot];
+  const base = vmbFor(held);
+  // ナイフを振る:右上から左下へ払う(0.3秒)。投げ物は前へ突き出す
+  const swing = held === 'knife' && G.fireT < 0.3 ? Math.sin((G.fireT / 0.3) * Math.PI) : 0;
+  const toss = G.throwT > 0 ? Math.sin((1 - G.throwT / 0.35) * Math.PI) : 0;
+  G.throwT = Math.max(0, G.throwT - dt);
   vm.position.set(
     base[0] + Math.sin(G.bobT) * 0.009 * bob + G.swayX,
-    base[1] + Math.abs(Math.cos(G.bobT)) * 0.009 * bob + br + G.swayY - rl * 0.1 - sw * 0.3 - m.cr * 0.01,
-    base[2] + G.vmKick * 0.055,
+    base[1] +
+      Math.abs(Math.cos(G.bobT)) * 0.009 * bob +
+      br +
+      G.swayY -
+      rl * 0.1 -
+      sw * 0.3 -
+      m.cr * 0.01 -
+      toss * 0.08,
+    base[2] + G.vmKick * 0.055 - swing * 0.12 - toss * 0.15,
   );
-  vm.rotation.set(0.025 + G.vmKick * 0.1 + rl * 0.5 + G.swayY * 2, base[3] + G.swayX * 2, -rl * 0.35);
+  vm.rotation.set(
+    0.025 + G.vmKick * 0.1 + rl * 0.5 + G.swayY * 2 - swing * 0.6 + toss * 0.4,
+    base[3] + G.swayX * 2 + swing * 0.9,
+    -rl * 0.35 + swing * 0.5,
+  );
   G.flashT -= dt;
   flash.visible = G.flashT > 0;
   vmFlashL.intensity = G.flashT > 0 ? 6 : 0;
   if (gunInfo) vmFlashL.position.set(base[0], base[1] + 0.05, base[2] - gunInfo.muzzle);
   animGun(dt);
   const n = ammoOf(m);
-  if (n !== dispVal) {
+  if (gun && n !== dispVal) {
     dispVal = n;
     drawDisp(n, w.mag);
   }

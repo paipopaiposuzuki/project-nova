@@ -1,13 +1,16 @@
 /** 起動と毎フレームの処理(試作の frame / boot)。 */
 import { eyeHeight } from '@nova/shared';
 import { makeThumbs, refreshBuy } from './buy.ts';
-import { updateProps } from './props.ts';
+import { cameraInSmoke, updateProps } from './props.ts';
 import { updateFx } from './fx.ts';
 import { countFps, deathBanner, drawMinimap, hud, roundHud, updateHudFx } from './hud.ts';
 import { initInput, setQ } from './input.ts';
 import { cam, renderFrame } from './render.ts';
-import { connect, debug, updateSession } from './session.ts';
-import { G, curWeapon, player, self, sim, stats } from './state.ts';
+import { debug, updateSession } from './session.ts';
+import { initEntry, updateLobby } from './lobby.ts';
+import { aliveAllies, hideRemote, remoteEye } from './others.ts';
+import { S, at, listener } from './audio.ts';
+import { G, curWeapon, player, self, sim, stats, world } from './state.ts';
 import { $, clamp, settings } from './util.ts';
 import { buildVM, updateViewmodel } from './viewmodel.ts';
 import { mLight, updateWorld } from './world.ts';
@@ -38,6 +41,14 @@ function frame(now: number) {
       cam.fov = 60;
       cam.updateProjectionMatrix();
     }
+  } else if ((spec = spectate())) {
+    // 観戦:生きている味方の目から見る
+    cam.position.set(spec.x, spec.y, spec.z);
+    cam.rotation.set(spec.pitch, spec.yaw, 0);
+    if (Math.abs(cam.fov - settings.fov) > 0.01) {
+      cam.fov = settings.fov;
+      cam.updateProjectionMatrix();
+    }
   } else {
     const v = self.view;
     cam.position.set(v.x, v.y + eyeHeight({ cr: v.cr } as Parameters<typeof eyeHeight>[0]), v.z);
@@ -53,6 +64,11 @@ function frame(now: number) {
   G.shake *= Math.exp(-dt * 16);
   G.fovKick *= Math.exp(-dt * 12);
 
+  listener.x = cam.position.x;
+  listener.z = cam.position.z;
+  listener.yaw = cam.rotation.y;
+  updateLobby(dt);
+  updateScreenFx(dt);
   updateWorld(dt, G.time);
   updateFx(dt);
   updateProps(dt, G.time);
@@ -71,15 +87,50 @@ function frame(now: number) {
   countFps(real);
 }
 
+/* ---------- 観戦 ---------- */
+let spec: ReturnType<typeof remoteEye> = null;
+let specId = '';
+/** 倒されている間は生きている味方を見る。クリックで次の味方へ */
+function spectate(): ReturnType<typeof remoteEye> {
+  const phase = world.round?.phase ?? '';
+  if (!world.online || self.alive || phase === 'lobby' || phase === 'waiting') {
+    specId = '';
+    hideRemote('');
+    $('spec').hidden = true;
+    return null;
+  }
+  const allies = aliveAllies();
+  let i = allies.findIndex((a) => a.id === specId);
+  if (i < 0 || G.pend.spec) i = allies.length ? (i + 1) % allies.length : -1;
+  G.pend.spec = false;
+  const a = allies[i];
+  specId = a?.id ?? '';
+  hideRemote(specId);
+  $('spec').hidden = !a;
+  if (!a) return null;
+  $('spec').textContent = `観戦中:${a.name} ・ クリックで切り替え`;
+  return remoteEye(a.id);
+}
+
+/* ---------- フラッシュとスモークの画面効果 ---------- */
+let lastBlind = 0;
+function updateScreenFx(dt: number) {
+  void dt;
+  const b = world.online ? self.blind : 0;
+  if (b > lastBlind + 0.3) at(cam.position, 1, () => S.ring(b));
+  lastBlind = b;
+  // 最後の0.6秒で戻る
+  $('blind').style.opacity = String(Math.min(1, b / 0.6));
+  $('smokeScr').style.opacity = String(cameraInSmoke * 0.85);
+}
+
 function boot() {
   initInput();
+  initEntry();
   setQ(settings.hq);
   buildVM();
   makeThumbs();
-  $<HTMLButtonElement>('go').disabled = false;
-  $('go').textContent = 'ゲームに入る';
   requestAnimationFrame(frame);
-  void connect(`Player-${Math.floor(Math.random() * 1000)}`);
 }
 
 boot();

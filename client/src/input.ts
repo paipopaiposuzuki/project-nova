@@ -2,7 +2,7 @@
 import { audio, setVolume } from './audio.ts';
 import { closeBuy, openBuy } from './buy.ts';
 import { cv, resize } from './render.ts';
-import { G, curWeapon, player, sim, stats, world } from './state.ts';
+import { G, curWeapon, player, self, sim, stats, world } from './state.ts';
 import { $, clamp, settings, store, type SettingKey } from './util.ts';
 
 export function showOv(msg?: string) {
@@ -50,7 +50,6 @@ export function initInput() {
       if (!G.buyOpen) showOv();
     }
   });
-  $('go').addEventListener('click', lock);
   const fmts: [SettingKey, (v: number) => string][] = [
     ['sens', (v) => v.toFixed(2)],
     ['fov', (v) => v + '°'],
@@ -82,6 +81,11 @@ export function initInput() {
   });
   cv.addEventListener('mousedown', (e) => {
     if (!G.locked) return;
+    // 倒されて観戦している間は、クリックで見る味方を切り替える
+    if (world.online && !self.alive) {
+      if (e.button === 0) G.pend.spec = true;
+      return;
+    }
     if (e.button === 0) {
       G.mouseDown = true;
       // 1刻みより短いクリックでも1発は撃てるよう、次の入力まで覚えておく
@@ -104,9 +108,22 @@ export function initInput() {
     if (!G.locked) return;
     G.keys[e.code] = true;
     if (
-      ['Space', 'KeyB', 'KeyT', 'KeyQ', 'KeyR', 'Digit1', 'Digit2', 'KeyC', 'KeyF', 'KeyG', 'KeyE'].includes(
-        e.code,
-      )
+      [
+        'Space',
+        'KeyB',
+        'KeyT',
+        'KeyQ',
+        'KeyR',
+        'Digit1',
+        'Digit2',
+        'Digit3',
+        'Digit4',
+        'Digit5',
+        'KeyC',
+        'KeyF',
+        'KeyG',
+        'KeyE',
+      ].includes(e.code)
     )
       e.preventDefault();
     if (e.repeat) return;
@@ -117,8 +134,17 @@ export function initInput() {
       case 'Digit2':
         G.pend.slot = 2;
         break;
-      case 'KeyQ':
+      case 'Digit3':
         G.pend.slot = 3;
+        break;
+      case 'Digit4':
+        G.pend.slot = 4;
+        break;
+      case 'Digit5':
+        G.pend.slot = 5;
+        break;
+      case 'KeyQ':
+        G.pend.slot = 9;
         break;
       case 'KeyR':
         G.pend.reload = true;

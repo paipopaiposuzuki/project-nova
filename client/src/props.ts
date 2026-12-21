@@ -10,7 +10,7 @@ import { cam, scene } from './render.ts';
 import { G, world, type DropView } from './state.ts';
 import { glow } from './textures.ts';
 import { HDR } from './util.ts';
-import { GM, buildGun } from './viewmodel.ts';
+import { GM, buildGun, buildItem } from './viewmodel.ts';
 import { kLight } from './world.ts';
 
 /* ---------- 落ちている武器 ---------- */
@@ -157,5 +157,110 @@ export function updateProps(dt: number, time: number) {
   } else {
     devGlow.scale.setScalar(status === 'defused' ? 0.2 : 0.4 + Math.sin(time * 4) * 0.1);
     devPL.intensity = 0;
+  }
+}
+
+/* ---------- 投げ物とスモーク ---------- */
+export interface GrenadeView {
+  kind: string;
+  state: string;
+  x: number;
+  y: number;
+  z: number;
+  left: number;
+}
+type PosFn = (g: GrenadeView, f: 'x' | 'y' | 'z') => number;
+
+interface NadeObj {
+  g: GrenadeView;
+  mesh: THREE.Group;
+  smoke: THREE.Group | null;
+  puffs: { s: THREE.Sprite; base: THREE.Vector3; ph: number; size: number }[];
+}
+const nades = new Map<string, NadeObj>();
+const SMOKE_R = 3;
+const smokeMat = new THREE.SpriteMaterial({
+  map: glow,
+  color: 0x7f88a6,
+  transparent: true,
+  depthWrite: false,
+  opacity: 0,
+});
+
+export function addGrenade(id: string, g: GrenadeView) {
+  const mesh = buildItem(g.kind === 'flash' ? 'flash' : 'smoke').g;
+  mesh.scale.setScalar(1.4);
+  scene.add(mesh);
+  nades.set(id, { g, mesh, smoke: null, puffs: [] });
+}
+
+export function removeGrenade(id: string) {
+  const n = nades.get(id);
+  if (!n) return;
+  scene.remove(n.mesh);
+  if (n.smoke) scene.remove(n.smoke);
+  nades.delete(id);
+}
+
+export function clearGrenades() {
+  for (const id of [...nades.keys()]) removeGrenade(id);
+}
+
+function makeSmoke(at: THREE.Vector3): NadeObj['smoke'] & THREE.Group {
+  const grp = new THREE.Group();
+  grp.position.copy(at);
+  scene.add(grp);
+  return grp;
+}
+
+/** カメラがスモークの中にいるか(画面を灰色にする) */
+export let cameraInSmoke = 0;
+
+export function updateGrenades(dt: number, time: number, pos: PosFn) {
+  cameraInSmoke = 0;
+  for (const n of nades.values()) {
+    const g = n.g;
+    if (g.state !== 'smoke') {
+      n.mesh.visible = true;
+      n.mesh.position.set(pos(g, 'x'), pos(g, 'y') + 0.04, pos(g, 'z'));
+      n.mesh.rotation.x += dt * 9;
+      continue;
+    }
+    n.mesh.visible = false;
+    if (!n.smoke) {
+      // 広がったスモーク:灰色のやわらかい玉を球の中にたくさん置く(手前を隠す)
+      n.smoke = makeSmoke(new THREE.Vector3(g.x, g.y, g.z));
+      for (let i = 0; i < 70; i++) {
+        const u = Math.random() * Math.PI * 2;
+        const v = Math.acos(2 * Math.random() - 1);
+        const r = Math.cbrt(Math.random()) * SMOKE_R * 0.85;
+        const base = new THREE.Vector3(
+          Math.sin(v) * Math.cos(u) * r,
+          Math.abs(Math.cos(v)) * r * 0.8 + 0.6,
+          Math.sin(v) * Math.sin(u) * r,
+        );
+        const s = new THREE.Sprite(smokeMat.clone());
+        const size = 2.4 + Math.random() * 1.6;
+        s.position.copy(base);
+        n.smoke.add(s);
+        n.puffs.push({ s, base, ph: Math.random() * 6, size });
+      }
+    }
+    // 最初の1秒で広がり、最後の2秒で消える
+    const total = 15;
+    const age = total - g.left;
+    const grow = Math.min(1, age / 1);
+    const fade = Math.min(1, g.left / 2);
+    for (const p of n.puffs) {
+      p.s.scale.setScalar(p.size * (0.3 + 0.7 * grow));
+      p.s.position.set(
+        p.base.x * grow,
+        p.base.y * (0.5 + 0.5 * grow) + Math.sin(time * 0.5 + p.ph) * 0.08,
+        p.base.z * grow,
+      );
+      (p.s.material as THREE.SpriteMaterial).opacity = 0.62 * fade;
+    }
+    const d = cam.position.distanceTo(n.smoke.position.clone().setY(n.smoke.position.y + 1));
+    if (d < SMOKE_R) cameraInSmoke = Math.max(cameraInSmoke, fade * Math.min(1, (SMOKE_R - d) / 1));
   }
 }

@@ -59,7 +59,7 @@ export function roundReward(won: boolean, lossStreak: number): number {
 export const addMoney = (money: number, amount: number) =>
   Math.max(0, Math.min(ECONOMY.maxMoney, money + amount));
 
-export type ShopItem = WeaponId | 'lightArmor' | 'fullArmor';
+export type ShopItem = WeaponId | 'lightArmor' | 'fullArmor' | 'smoke' | 'flash';
 export const SHOP_ITEMS: readonly ShopItem[] = [
   'classic',
   'sheriff',
@@ -69,11 +69,15 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
   'sniper',
   'lightArmor',
   'fullArmor',
+  'smoke',
+  'flash',
 ];
 
 export function priceOf(item: ShopItem): number {
   if (item === 'lightArmor') return SHOP.lightArmor.price;
   if (item === 'fullArmor') return SHOP.fullArmor.price;
+  if (item === 'smoke') return SHOP.smoke.price;
+  if (item === 'flash') return SHOP.flash.price;
   return WEAPONS[item].price;
 }
 

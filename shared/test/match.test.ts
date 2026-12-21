@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  SHOP_ITEMS,
   addMoney,
   applyDamage,
   armorAfterBuy,
@@ -60,6 +61,13 @@ describe('経済', () => {
   it('所持金は0〜9000', () => {
     expect(addMoney(8900, 300)).toBe(9000);
     expect(addMoney(100, -400)).toBe(0);
+  });
+  it('売っているもの:6武器・アーマー2種・投げ物2種', () => {
+    expect(SHOP_ITEMS).toHaveLength(10);
+    expect(SHOP_ITEMS).toContain('smoke');
+    expect(SHOP_ITEMS).toContain('flash');
+    expect(priceOf('smoke')).toBe(300);
+    expect(priceOf('flash')).toBe(200);
   });
   it('値段', () => {
     expect(priceOf('rifle')).toBe(2900);

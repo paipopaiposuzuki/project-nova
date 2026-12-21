@@ -59,11 +59,15 @@ export class PlayerState extends Schema implements PlayerSimState {
   @type('number') sprayIdle = 1;
   @type('uint32') shots = 0;
   @type('boolean') latch = false;
+  @type('uint8') nSmoke = 0;
+  @type('uint8') nFlash = 0;
+  /** フラッシュで見えない残り秒数 */
+  @type('float32') blind = 0;
 }
 
 /** ラウンドの進行 */
 export class RoundState extends Schema {
-  /** 'waiting' | 'buy' | 'combat' | 'end' | 'matchEnd' */
+  /** 'waiting' | 'lobby' | 'buy' | 'combat' | 'end' | 'matchEnd' */
   @type('string') phase = 'waiting';
   /** 何ラウンド目か(1〜) */
   @type('uint8') num = 0;
@@ -104,7 +108,25 @@ export class DropState extends Schema {
   @type('number') z = 0;
 }
 
+/** 飛んでいる投げ物と、広がったスモーク */
+export class GrenadeState extends Schema {
+  /** 'smoke' | 'flash' */
+  @type('string') kind = 'smoke';
+  /** 'fly' | 'smoke' */
+  @type('string') state = 'fly';
+  @type('number') x = 0;
+  @type('number') y = 0;
+  @type('number') z = 0;
+  /** スモークの残り秒数 */
+  @type('float32') left = 0;
+}
+
 export class MatchState extends Schema {
+  /** 部屋を作った人(待合室で開始を押せる) */
+  @type('string') host = '';
+  /** 友達と遊ぶ部屋(待合室で集まってから始める)か */
+  @type('boolean') lobby = false;
+  @type({ map: GrenadeState }) grenades = new MapSchema<GrenadeState>();
   @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
   @type(RoundState) round = new RoundState();
   @type(DeviceState) device = new DeviceState();

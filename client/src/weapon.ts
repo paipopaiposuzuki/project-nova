@@ -4,6 +4,8 @@
  */
 import * as THREE from 'three';
 import {
+  KNIFE,
+  KNIFE_INDEX,
   MOVE_DT,
   WEAPONS,
   horizontalSpeed,
@@ -11,11 +13,13 @@ import {
   weaponAt,
   type HitMsg,
   type KillMsg,
+  type NadeMsg,
+  type SwingMsg,
   type PlayerSimState,
   type ShotMsg,
   type StepEvents,
 } from '@nova/shared';
-import { S } from './audio.ts';
+import { S, at } from './audio.ts';
 import { decal, sparks, sprite, tracer } from './fx.ts';
 import { feedKill, hitFx, killBanner } from './hud.ts';
 import { remoteKilled, remoteMuzzle, remoteName, remoteTargets } from './others.ts';
@@ -48,6 +52,14 @@ export function presentLocalStep(ev: StepEvents, s: PlayerSimState) {
     S.click(2600, 0.07);
   }
   if (ev.scopeToggled) S.scope();
+  if (ev.swing) {
+    G.fireT = 0;
+    S.swing();
+  }
+  if (ev.thrown) {
+    G.throwT = 0.35;
+    S.toss();
+  }
   if (ev.shot) {
     const w = WEAPONS[ev.shot.weapon];
     stats.shots++;
@@ -95,8 +107,26 @@ export function presentRemoteShot(m: ShotMsg) {
     tracer(from, end);
     sparks.emit(end, 4, HDR(1.2, 3, 4), 2.5, null, 0.3);
   }
-  const dist = from.distanceTo(cam.position);
-  S.shot(WEAPONS[id], Math.max(0.12, Math.min(1, 8 / Math.max(1, dist))));
+  at(from, 12, () => S.shot(WEAPONS[id]));
+}
+
+/** 他の人がナイフを振った */
+export function presentRemoteSwing(m: SwingMsg) {
+  const p = remoteMuzzle(m.id);
+  if (p) at(p, 8, () => S.swing(m.hit));
+}
+
+/** 投げ物の出来事(投げた・跳ねた・スモーク・フラッシュ) */
+export function presentNade(m: NadeMsg) {
+  const p = V3(m.x, m.y, m.z);
+  if (m.e === 'throw') at(p, 10, () => S.toss());
+  else if (m.e === 'bounce') at(p, 10, () => S.clink());
+  else if (m.e === 'smoke') at(p, 14, () => S.hiss());
+  else if (m.e === 'flash') {
+    at(p, 18, () => S.bang());
+    sprite(p, glow, HDR(6, 6, 5.5), 5, 0.25, 1.6);
+    sparks.emit(p, 30, HDR(4, 4, 3.5), 5, null, 1);
+  }
 }
 
 /** サーバーが命中を確かめた */
@@ -109,10 +139,10 @@ export function onHitConfirm(m: HitMsg) {
 /** 誰かが倒された(全員に届く) */
 export function onKillMsg(m: KillMsg, myId: string) {
   const id = weaponAt(m.w);
-  const w = id ? WEAPONS[id] : null;
+  const wname = m.w === KNIFE_INDEX ? KNIFE.name : id ? WEAPONS[id].name : '';
   const killer = m.killer === myId ? 'あなた' : remoteName(m.killer);
   const victim = m.victim === myId ? 'あなた' : remoteName(m.victim);
-  feedKill(killer, w?.name ?? '', victim, m.head, m.killer === myId);
+  feedKill(killer, wname, victim, m.head, m.killer === myId);
   if (m.killer === myId) {
     stats.kills++;
     killBanner(m.head);

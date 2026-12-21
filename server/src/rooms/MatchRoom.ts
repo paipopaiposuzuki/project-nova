@@ -7,9 +7,11 @@ import {
   SHOP_ITEMS,
   SIM_RATE,
   type BuyMsg,
+  type HelloMsg,
   type PlayerCommand,
   type ShopItem,
 } from '@nova/shared';
+import { networkInterfaces } from 'node:os';
 import { Match, type SeenFn } from '../game/Match.ts';
 import { MatchState, PlayerInput } from './MatchState.ts';
 
@@ -19,6 +21,8 @@ export interface JoinOptions {
 export interface CreateOptions {
   /** 1チームの人数(2 か 3) */
   size?: number;
+  /** 友達と遊ぶ部屋:マッチメイキングに出さず(URL を知っている人だけ入れる)、待合室で集まってから始める */
+  private?: boolean;
 }
 
 /**
@@ -33,7 +37,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     sanitize: (f: PlayerInput) => {
       f.forward = Math.max(-1, Math.min(1, Math.trunc(f.forward) || 0));
       f.strafe = Math.max(-1, Math.min(1, Math.trunc(f.strafe) || 0));
-      f.slot = f.slot <= 3 ? f.slot : 0;
+      f.slot = f.slot <= 5 || f.slot === 9 ? f.slot : 0;
       if (!Number.isFinite(f.yaw)) f.yaw = 0;
       f.yaw = Math.atan2(Math.sin(f.yaw), Math.cos(f.yaw));
       f.pitch = Number.isFinite(f.pitch) ? Math.max(-1.5, Math.min(1.5, f.pitch)) : 0;
@@ -54,15 +58,23 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     this.patchRate = 1000 / PATCH_RATE;
     this.rewind = this.allowRewindState({ maxRewindMs: MAX_REWIND_MS });
     this.rewind.attachAll(this.state.players, { fields: ['x', 'y', 'z', 'cr'], mode: 'snapshot' });
+    const lobby = !!options.private;
+    if (lobby) void this.setPrivate(true);
     this.match = new Match(
       this.state,
-      { teamSize },
+      { teamSize, lobby },
       {
         shot: (m) => this.broadcast('shot', m, { except: this.clients.getById(m.id) }),
         hit: (sid, m) => this.clients.getById(sid)?.send('hit', m),
         kill: (m) => this.broadcast('kill', m),
+        nade: (m) => this.broadcast('nade', m),
+        swing: (m) => this.broadcast('swing', m, { except: this.clients.getById(m.id) }),
       },
     );
+    this.onMessage('team', (client: Client, msg: { group: number }) => {
+      if (msg?.group === 0 || msg?.group === 1) this.match.chooseTeam(client.sessionId, msg.group);
+    });
+    this.onMessage('start', (client: Client) => this.match.startFromLobby(client.sessionId));
     this.setFixedTimestep((ctx) => this.tick(ctx.dt), SIM_RATE);
     this.onMessage('buy', (client: Client, msg: BuyMsg) => {
       if (SHOP_ITEMS.includes(msg?.weapon as ShopItem))
@@ -86,6 +98,8 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
         for (const [sid, p] of this.state.players) if (p.isBot) this.match.removePlayer(sid);
         this.match.botsDisabled = true;
       });
+      /** 自分を倒す(テスト用:観戦の確認) */
+      this.onMessage('debug:kill', (client: Client) => this.match.killForTest(client.sessionId));
       /** 試合を最初からやり直す(テスト用) */
       this.onMessage('debug:restart', () => this.match.startMatch());
       this.onMessage('debug:money', (client: Client, m: { money: number }) => {
@@ -99,6 +113,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     const name = (options?.name ?? '').slice(0, 16) || `Player ${this.clients.length}`;
     this.match.addHuman(client.sessionId, name);
     this.credit.set(client.sessionId, 0);
+    client.send('hello', { lan: lanAddresses() } satisfies HelloMsg);
   }
 
   override onLeave(client: Client) {
@@ -119,4 +134,12 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     }
     this.match.tick(dt);
   }
+}
+
+/** このPCの LAN の IPv4(招待 URL 用) */
+function lanAddresses(): string[] {
+  const out: string[] = [];
+  for (const list of Object.values(networkInterfaces()))
+    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) out.push(a.address);
+  return out;
 }

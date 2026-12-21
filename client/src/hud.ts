@@ -3,12 +3,15 @@ import * as THREE from 'three';
 import {
   CRATES,
   DEVICE,
+  KNIFE,
   PLAYER,
   ROUND_TIME,
+  SHOP,
   SITES,
   WALLS,
   WEAPON_PICKUP_RANGE,
   ammoOf,
+  heldKind,
   horizontalSpeed,
   spreadFor,
   type WeaponDef,
@@ -21,6 +24,9 @@ import { ctx2d, mkCanvas } from './textures.ts';
 import { $, rnd } from './util.ts';
 
 const ids = [
+  'sl3',
+  'sl4',
+  'sl5',
   'hpN',
   'arN',
   'hpSeg',
@@ -225,24 +231,32 @@ export function currentSpread(w: WeaponDef) {
 let tickKey = '';
 export function hud() {
   const s = sim();
+  const kind = heldKind(s);
   const w = curWeapon();
-  const n = ammoOf(s);
-  set('mag', n);
-  set('res', '/ ' + w.mag);
-  E.mag.classList.toggle('low', n / w.mag < 0.3);
-  const tk = n + '/' + w.mag;
+  // ナイフと投げ物は弾数の代わりに個数を出す
+  const n = kind === 'gun' ? ammoOf(s) : kind === 'smoke' ? s.nSmoke : kind === 'flash' ? s.nFlash : 0;
+  const max =
+    kind === 'gun' ? w.mag : kind === 'smoke' ? SHOP.smoke.max : kind === 'flash' ? SHOP.flash.max : 0;
+  set('mag', kind === 'knife' ? '—' : n);
+  set('res', kind === 'knife' ? '' : '/ ' + max);
+  E.mag.classList.toggle('low', kind === 'gun' && n / max < 0.3);
+  const tk = n + '/' + max;
   if (tk !== tickKey) {
     tickKey = tk;
-    E.ticks.innerHTML = Array.from({ length: w.mag }, (_, i) => `<i${i < n ? '' : ' class="e"'}></i>`).join(
-      '',
-    );
+    E.ticks.innerHTML = Array.from({ length: max }, (_, i) => `<i${i < n ? '' : ' class="e"'}></i>`).join('');
   }
-  set('rl', s.reloading > 0 ? 'リロード中' : n === 0 ? 'R でリロード' : '');
+  set('rl', kind !== 'gun' ? '' : s.reloading > 0 ? 'リロード中' : n === 0 ? 'R でリロード' : '');
   E.rlfill.style.width = s.reloading > 0 ? ((1 - s.reloading / w.reload) * 100).toFixed(1) + '%' : '0';
-  set('sl1', '1 ' + loadoutName(1));
+  set('sl1', s.w1 >= 0 ? '1 ' + loadoutName(1) : '');
   set('sl2', '2 ' + loadoutName(2));
+  set('sl3', '3 ' + KNIFE.name);
+  set('sl4', s.nSmoke > 0 ? '4 スモーク' : '');
+  set('sl5', s.nFlash > 0 ? `5 フラッシュ ×${s.nFlash}` : '');
   E.sl1.classList.toggle('on', s.cur === 1);
   E.sl2.classList.toggle('on', s.cur === 2);
+  E.sl3.classList.toggle('on', s.cur === 3);
+  E.sl4.classList.toggle('on', s.cur === 4);
+  E.sl5.classList.toggle('on', s.cur === 5);
   set('hpN', self.hp);
   set('arN', self.armor);
   E.hpSeg.style.width = (self.hp / PLAYER.maxHp) * 100 + '%';
@@ -251,7 +265,8 @@ export function hud() {
   set('sAcc', stats.shots ? Math.round((stats.hits / stats.shots) * 100) + '%' : '-');
   set('sHs', stats.hits ? Math.round((stats.heads / stats.hits) * 100) + '%' : '-');
   set('sKills', stats.kills);
-  const px = (Math.tan(currentSpread(w)) * (innerHeight / 2)) / Math.tan((cam.fov * Math.PI) / 360);
+  const spread = kind === 'gun' ? currentSpread(w) : 0.004;
+  const px = (Math.tan(spread) * (innerHeight / 2)) / Math.tan((cam.fov * Math.PI) / 360);
   E.ch.style.setProperty('--g', (3 + Math.min(px, 140)).toFixed(1) + 'px');
   E.ch.style.display = s.scoped || !self.alive ? 'none' : '';
   E.scope.style.display = s.scoped && self.alive ? 'block' : 'none';

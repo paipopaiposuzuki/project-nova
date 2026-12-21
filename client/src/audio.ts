@@ -52,8 +52,11 @@ export function setVolume(v: number) {
   if (ac) master.gain.value = v;
 }
 
+/** 位置つきで鳴らしている間の出口(左右の振り分けと距離での音量) */
+let route: AudioNode | null = null;
+
 function out(c: AudioContext, node: AudioNode, wet = 0) {
-  node.connect(sfx);
+  node.connect(route ?? sfx);
   if (wet) {
     const w = c.createGain();
     w.gain.value = wet;
@@ -118,6 +121,39 @@ function tn({ type = 'sine', f = 440, f2, dur = 0.1, vol = 0.2, wet = 0, delay =
   o.stop(t + dur + 0.05);
 }
 
+/** 聞いている人の位置と向き(毎フレーム main が入れる) */
+export const listener = { x: 0, z: 0, yaw: 0 };
+
+/**
+ * pos の位置で鳴らす。左右に振り分け、遠いほど小さくする(range m で約半分)。
+ * fn の中で鳴らした音すべてに効く。
+ */
+export function at(pos: { x: number; y?: number; z: number }, range: number, fn: () => void) {
+  const c = audio();
+  if (!c) return;
+  const dx = pos.x - listener.x;
+  const dz = pos.z - listener.z;
+  const dist = Math.hypot(dx, dz);
+  const gain = Math.min(1, range / Math.max(range, dist + range * 0.25)) ** 1.2;
+  if (gain < 0.03) return;
+  // 右向きのベクトル (cos yaw, -sin yaw) との内積で左右を決める
+  const pan =
+    dist > 0.5
+      ? Math.max(-0.85, Math.min(0.85, (dx * Math.cos(listener.yaw) - dz * Math.sin(listener.yaw)) / dist))
+      : 0;
+  const g = c.createGain();
+  g.gain.value = gain;
+  const p = c.createStereoPanner();
+  p.pan.value = pan;
+  g.connect(p).connect(sfx);
+  route = g;
+  try {
+    fn();
+  } finally {
+    route = null;
+  }
+}
+
 export const S = {
   /** k は音量の倍率(他の人の射撃は距離で小さくする) */
   shot(w: WeaponDef, k = 1) {
@@ -172,6 +208,35 @@ export const S = {
   defused() {
     tn({ type: 'triangle', f: 880, f2: 1760, dur: 0.25, vol: 0.12, wet: 0.3 });
     tn({ type: 'triangle', f: 1320, dur: 0.3, vol: 0.08, delay: 0.12 });
+  },
+  /** ナイフを振る */
+  swing(hit = false) {
+    nz({ type: 'bandpass', f: 2400, f2: 700, q: 1.4, dur: 0.16, vol: 0.28 });
+    if (hit) nz({ type: 'lowpass', f: 900, dur: 0.08, vol: 0.4, delay: 0.05 });
+  },
+  /** 投げる */
+  toss() {
+    nz({ type: 'bandpass', f: 900, f2: 2600, q: 1, dur: 0.18, vol: 0.18 });
+    tn({ type: 'square', f: 3200, dur: 0.015, vol: 0.05 });
+  },
+  /** 投げ物が跳ねる */
+  clink() {
+    tn({ type: 'triangle', f: 1900, f2: 1500, dur: 0.07, vol: 0.12 });
+    nz({ f: 4000, q: 4, dur: 0.03, vol: 0.12 });
+  },
+  /** スモークが広がる */
+  hiss() {
+    nz({ type: 'highpass', f: 1800, dur: 2.4, vol: 0.28, wet: 0.3 });
+    nz({ type: 'lowpass', f: 400, dur: 0.5, vol: 0.3 });
+  },
+  /** フラッシュの炸裂 */
+  bang() {
+    nz({ type: 'highpass', f: 1200, dur: 0.25, vol: 0.9, wet: 0.5 });
+    tn({ f: 160, f2: 40, dur: 0.3, vol: 0.6 });
+  },
+  /** 盲目になった耳鳴り */
+  ring(sec: number) {
+    tn({ f: 3600, dur: Math.max(0.3, sec), vol: 0.05 });
   },
   /** 購入 */
   buy() {

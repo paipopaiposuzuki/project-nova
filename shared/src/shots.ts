@@ -26,12 +26,18 @@ export interface PelletResult {
   normal: Vec3 | null;
 }
 
-export function tracePellet(origin: Vec3, dir: Vec3, targets: readonly ShotTarget[]): PelletResult {
-  const wall = raycastBoxes(origin, dir, BULLET_BOXES, SHOT_RANGE);
+/** range を指定すると、その距離までしか届かない(ナイフ) */
+export function tracePellet(
+  origin: Vec3,
+  dir: Vec3,
+  targets: readonly ShotTarget[],
+  range = SHOT_RANGE,
+): PelletResult {
+  const wall = raycastBoxes(origin, dir, BULLET_BOXES, range);
   let best: PelletResult = wall
     ? { t: wall.t, target: null, normal: wall.normal }
-    : { t: SHOT_MISS_LENGTH, target: null, normal: null };
-  const far = wall ? wall.t : SHOT_RANGE;
+    : { t: Math.min(SHOT_MISS_LENGTH, range), target: null, normal: null };
+  const far = wall ? wall.t : range;
   for (const tg of targets) {
     const h = rayHitbox(origin, dir, tg.feet, best.target ? best.t : far, tg.cr ?? 0);
     if (h && (best.target === null ? h.t < far : h.t < best.t))

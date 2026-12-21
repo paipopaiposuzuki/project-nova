@@ -66,3 +66,28 @@ export const WEAPON_IDS = Object.keys(WEAPONS) as WeaponId[];
 
 /** ショットガンが減衰したときの倍率 */
 export const SHOTGUN_FALLOFF_MULT = 0.6;
+
+/**
+ * ナイフ(キー3)。仕様の武器表にないため数値は仮(2026-12-21、ユーザー了承済みの案)。
+ * 振ると前方 range m 以内の相手に当たる。
+ */
+export const KNIFE = {
+  name: 'ナイフ',
+  head: 100,
+  body: 50,
+  /** 振る回数(回/秒) */
+  rate: 2,
+  /** 届く距離(m) */
+  range: 2,
+  swap: 0.4,
+} as const;
+
+/** 投げ物(キー4 スモーク、キー5 フラッシュ)。効果の数値は shared/src/rules.ts の UTILITY */
+export const GRENADES = {
+  smoke: { name: 'スモーク', swap: 0.4 },
+  flash: { name: 'フラッシュ', swap: 0.4 },
+  /** 左クリック(遠く)と右クリック(近く)の投げる速さ(m/s) */
+  throwSpeed: 17,
+  lobSpeed: 8,
+} as const;
+export type GrenadeKind = 'smoke' | 'flash';

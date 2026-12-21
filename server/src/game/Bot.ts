@@ -15,6 +15,7 @@ import {
   heldWeapon,
   nearestNode,
   raycastBoxes,
+  segmentThroughSmoke,
   weaponAt,
   type NavId,
   type PlayerCommand,
@@ -136,6 +137,8 @@ export class BotBrain {
   /* ---------------- 敵を見つけて撃つ ---------------- */
 
   private canSee(t: PlayerState): boolean {
+    // フラッシュで見えない間は誰も見えない
+    if (this.me.blind > 0.3) return false;
     const e = this.match.eyeOf(this.me);
     const tx = t.x - e.x;
     const ty = t.y + 1.0 - 0.25 * t.cr - e.y;
@@ -144,7 +147,10 @@ export class BotBrain {
     if (dist > SIGHT) return false;
     const d = { x: tx / dist, y: ty / dist, z: tz / dist };
     const hit = raycastBoxes(e, d, BULLET_BOXES, dist);
-    return !hit || hit.t >= dist - 0.2;
+    if (hit && hit.t < dist - 0.2) return false;
+    // スモークの向こうは見えない
+    const at = { x: t.x, y: t.y + 1.0, z: t.z };
+    return !this.match.smokes().some((c) => segmentThroughSmoke(e, at, c));
   }
 
   private findTarget(dt: number): PlayerState | null {
