@@ -1,0 +1,19 @@
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #05060d;
+  color: #d8f6ff;
+  font-family: system-ui, sans-serif;
+}
+h1 {
+  letter-spacing: 0.3em;
+  color: #34e7ff;
+}
+.attack {
+  color: #34e7ff;
+}
+.defense {
+  color: #ff3fd0;
+}
