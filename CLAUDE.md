@@ -15,7 +15,9 @@
   - `src/grenade.ts` 投げ物の動き・フラッシュの盲目・スモークの視線判定。ナイフと投げ物の数値は `config/weapons.ts` の `KNIFE` / `GRENADES`
   - 枠の番号:1 メイン、2 サブ、3 ナイフ、4 スモーク、5 フラッシュ。入力の `slot` は 9 が「直前の武器(Q)」
 - `server/` — Colyseus 0.18(`@colyseus/core` + `@colyseus/ws-transport`)。`tsx` で TS を直接実行
-  - `src/app.ts` サーバー定義(テストでも使う) / `src/rooms/` ルームと状態(`@colyseus/schema` 5 のデコレーター)
+  - `src/app.ts` サーバー定義(テストでも使う)。本番(`NODE_ENV=production` で client/dist がある)は画面も配り、`/health` に応える / `src/rooms/` ルームと状態(`@colyseus/schema` 5 のデコレーター)
+  - `src/tuning.ts` tuning.json の読み直し(試合の始め)。適用は shared の `applyTuning`(`shared/src/tuning.ts`)
+  - `players` は `@view()`。`MatchRoom.updateView` が `Match.visibleTo` で見えている人だけを各クライアントの StateView に入れる。クライアントの `room.state.players` に見えない敵はいない(テストで相手の状態を読むときは注意。人数は `round.humans` / `round.bots`)
   - `src/game/Match.ts` 試合の進行(待合室・ラウンド・経済・装置・武器の落とす/拾う・射撃とナイフの判定・投げ物)。Colyseus から切り離してあり、テストは直接 `tick()` を回す / `src/game/Bot.ts` Bot
   - `PlayerState` のフィールド名は shared の `PlayerSimState` と同じにしてある(サーバーは直接 `stepPlayer` に渡し、クライアントは同じ名前で照合する)
   - 環境変数:`COLYSEUS_LATENCY`(往復ms の遅延を模擬)、`NOVA_DEBUG=1`(テスト用の命令を許可:`debug:teleport` / `heal` / `skip`(段階を進める)/ `restart` / `nobots` / `money` / `kill`)、`NOVA_DEBUG_REWIND=1`(巻き戻し量をログに出す)
@@ -29,6 +31,8 @@
 - `e2e/run.mjs` — 往復200msの遅延を模擬したサーバーとクライアントを起動し、ヘッドレスブラウザ2つで Bot の補充・購入・予測・巻き戻し判定・ラウンド進行・設置と解除・武器の受け渡し・試合の最後まで・ナイフ・投げ物・待合室・観戦を確かめる(`e2e/duel-lib.mjs` は道具)
 
 ## コマンド
+
+- `npm run build` → `NODE_ENV=production npm start` — 本番と同じ1プロセス(画面も 2567 で配る)。公開の手順は `docs/deploy.md`、数値の上書きは `docs/tuning.md`
 
 - `npm run dev` — サーバー(ws://localhost:2567)とクライアント(http://localhost:5173)を同時に起動
 - `npm run check` — lint + 整形チェック + 型チェック + 単体テスト(コミット前に通す)

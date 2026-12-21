@@ -59,6 +59,8 @@ export interface RoundView {
   reason: string;
   matchWinner: number;
   teamSize: number;
+  humans: number;
+  bots: number;
 }
 export interface DeviceView {
   status: string;

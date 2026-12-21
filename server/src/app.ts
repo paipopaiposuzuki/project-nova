@@ -1,15 +1,37 @@
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
 import { defineRoom, defineServer } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { ROOM_NAME } from '@nova/shared';
 import { MatchRoom } from './rooms/MatchRoom.ts';
 
-export function createServer() {
+/** ビルドしたクライアント(npm run build で client/dist にできる) */
+const CLIENT_DIST = resolve(dirname(fileURLToPath(import.meta.url)), '../../client/dist');
+
+/**
+ * サーバーを作る。client/dist があれば(本番)、ゲームの画面も同じ URL で配る。
+ * 開発中(npm run dev)は画面を Vite が配るので、ここでは配らない。
+ */
+export function createServer(opts: { serveClient?: boolean } = {}) {
+  const serveClient = opts.serveClient ?? (process.env.NODE_ENV === 'production' && existsSync(CLIENT_DIST));
   return defineServer({
     transport: new WebSocketTransport(),
     greet: false,
     rooms: {
       // 1チームの人数(size)が違う部屋は分ける
       [ROOM_NAME]: defineRoom(MatchRoom).filterBy(['size']),
+    },
+    express: (app) => {
+      // 公開先の死活確認用
+      app.get('/health', (_req, res) => {
+        res.json({ ok: true });
+      });
+      if (serveClient) {
+        app.use(express.static(CLIENT_DIST, { index: 'index.html', maxAge: '1h' }));
+        console.log(`[nova] serving client from ${CLIENT_DIST}`);
+      }
     },
   });
 }

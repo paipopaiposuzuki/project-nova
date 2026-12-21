@@ -12,12 +12,15 @@ import {
   MOVE_DT,
   ROOM_NAME,
   SHOP,
+  applyTuning,
   equipWeapon,
+  resetTuning,
   stepOptionsFor,
   stepPlayer,
   type HelloMsg,
   type HitMsg,
   type NadeMsg,
+  type StepMsg,
   type SwingMsg,
   type ShopItem,
   type KillMsg,
@@ -46,6 +49,7 @@ import {
   updateGrenades,
   type GrenadeView,
 } from './props.ts';
+import { S, at } from './audio.ts';
 import { $ } from './util.ts';
 import {
   onHitConfirm,
@@ -85,7 +89,9 @@ export function serverUrl(): string {
   const env = import.meta.env.VITE_SERVER_URL as string | undefined;
   if (env) return env;
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  return `${proto}://${location.hostname}:${DEFAULT_SERVER_PORT}`;
+  // 開発中は Vite(5173)とサーバー(2567)が別。本番はサーバーが画面も配るので同じ場所
+  if (import.meta.env.DEV) return `${proto}://${location.hostname}:${DEFAULT_SERVER_PORT}`;
+  return `${proto}://${location.host}`;
 }
 
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -146,6 +152,8 @@ let me: Reconciler<PlayerSimState> | null = null;
 let selfState: ServerPlayer | null = null;
 let input: ReturnType<Room['input']> | null = null;
 let lastRoundNum = -1;
+/** 届いた足音の数(自動テスト用) */
+const stepCount = { n: 0 };
 const remoteValue: ValueFn = (st, f) => predict!.value(st as ServerPlayer, f);
 
 function setupSelf(p: ServerPlayer, input: ReturnType<Room['input']>) {
@@ -218,6 +226,11 @@ function updateOnline() {
     self.view = { x: me.value('x'), y: me.value('y'), z: me.value('z'), cr: me.value('cr') };
   }
   $('rtt').textContent = String(Math.round(room.clock.smoothedRtt()));
+  // 見えている人しか届かないので、人数ではなく試合の形を出す
+  const rd = world.round;
+  $('pc').textContent = rd
+    ? `${rd.teamSize}対${rd.teamSize}・${rd.humans}人${rd.bots ? `+Bot ${rd.bots}` : ''}`
+    : '';
 }
 
 /** 入り方:部屋を作る(友達と遊ぶ。待合室で集まってから始める)/ URL の部屋に入る / すぐ遊ぶ(Bot と、空いている部屋へ) */
@@ -246,15 +259,12 @@ export async function connect(name: string, mode: ConnectMode): Promise<boolean>
     $('pcw').hidden = false;
     $('modeL').textContent = '対戦';
     history.replaceState(null, '', `?room=${r.roomId}`);
-    let count = 0;
     const cb = Callbacks.get(r);
     cb.onAdd('players', (p: unknown, id: unknown) => {
-      $('pc').textContent = String(++count);
       if (id === r.sessionId) setupSelf(p as ServerPlayer, input!);
       else addRemote(id as string, p as RemoteState);
     });
     cb.onRemove('players', (_p: unknown, id: unknown) => {
-      $('pc').textContent = String(--count);
       removeRemote(id as string);
     });
     world.online = true;
@@ -273,7 +283,13 @@ export async function connect(name: string, mode: ConnectMode): Promise<boolean>
     r.onMessage('kill', (m: KillMsg) => onKillMsg(m, r.sessionId));
     r.onMessage('nade', (m: NadeMsg) => presentNade(m));
     r.onMessage('swing', (m: SwingMsg) => presentRemoteSwing(m));
+    r.onMessage('step', (m: StepMsg) => {
+      stepCount.n++;
+      at(m, 9, () => S.step());
+    });
     r.onMessage('hello', (m: HelloMsg) => (world.lan = m.lan ?? []));
+    // サーバーと同じ数値で計算する(tuning.json)
+    r.onMessage('tuning', (m: { t: unknown }) => applyTuning(m.t));
     r.onLeave(() => {
       status.textContent = '切断されました';
       room = null;
@@ -284,6 +300,7 @@ export async function connect(name: string, mode: ConnectMode): Promise<boolean>
       clearRemotes();
       clearDrops();
       clearGrenades();
+      resetTuning();
       world.online = false;
       world.round = null;
       world.device = null;
@@ -353,4 +370,5 @@ export const debug = {
   remoteValue,
   hooks,
   remoteShotCount,
+  stepCount,
 };

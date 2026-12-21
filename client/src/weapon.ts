@@ -140,8 +140,9 @@ export function onHitConfirm(m: HitMsg) {
 export function onKillMsg(m: KillMsg, myId: string) {
   const id = weaponAt(m.w);
   const wname = m.w === KNIFE_INDEX ? KNIFE.name : id ? WEAPONS[id].name : '';
-  const killer = m.killer === myId ? 'あなた' : remoteName(m.killer);
-  const victim = m.victim === myId ? 'あなた' : remoteName(m.victim);
+  // 見えていない相手は手元にいないので、名前はメッセージのものを使う
+  const killer = m.killer === myId ? 'あなた' : m.kn || remoteName(m.killer);
+  const victim = m.victim === myId ? 'あなた' : m.vn || remoteName(m.victim);
   feedKill(killer, wname, victim, m.head, m.killer === myId);
   if (m.killer === myId) {
     stats.kills++;

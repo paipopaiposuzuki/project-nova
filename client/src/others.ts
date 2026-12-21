@@ -4,7 +4,6 @@
  */
 import * as THREE from 'three';
 import { heldItem, type ItemId, type ShotTarget, type WeaponSimState } from '@nova/shared';
-import { S, at } from './audio.ts';
 import { armorBase, buildDroneBody, eyeBase, shatter } from './drones.ts';
 import { sparks } from './fx.ts';
 import { scene } from './render.ts';
@@ -164,17 +163,7 @@ export function updateRemotes(dt: number, time: number, value: ValueFn) {
       r.body.scale.set(1, crouch * Math.max(0.01, 1 - (1 - k) ** 3), 1);
     } else r.body.scale.set(1, crouch, 1);
     setGun(r, heldItem(r.st as unknown as WeaponSimState));
-    // 走っている人の足音(歩き・しゃがみは静か。自分と同じく 4.5m/s より速いとき)
-    const moved = Math.hypot(r.pos.x - r.last.x, r.pos.z - r.last.z);
-    const speed = dt > 0 ? moved / dt : 0;
-    if (speed > 4.5 && speed < 12 && Math.abs(r.pos.y - r.last.y) < 0.05) {
-      r.stepD += moved;
-      if (r.stepD > 2.3) {
-        r.stepD = 0;
-        at(r.pos, 9, () => S.step());
-      }
-    } else r.stepD = 1.6;
-    r.last.copy(r.pos);
+    // 他の人の足音はサーバーから届く(見えていない相手の分も。session.ts)
     if (r.id === hiddenId) r.root.visible = false;
   }
 }

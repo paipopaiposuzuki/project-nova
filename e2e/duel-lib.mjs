@@ -29,11 +29,9 @@ export async function openPair() {
   }
   for (const p of pages)
     // Bot を除いて2人そろうまで待つ
-    await p.waitForFunction(
-      () => [...window.__nova.debug.room.state.players.values()].filter((x) => !x.isBot).length === 2,
-      null,
-      { timeout: 10000 },
-    );
+    await p.waitForFunction(() => window.__nova.debug.room.state.round.humans === 2, null, {
+      timeout: 10000,
+    });
   return { browser, pages, errors };
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MOVE_DT, emptyCommand, mulberry32, type NadeMsg, type PlayerCommand } from '@nova/shared';
 import { Match } from '../src/game/Match.ts';
-import { MatchState } from '../src/rooms/MatchState.ts';
+import { GrenadeState, MatchState } from '../src/rooms/MatchState.ts';
 
 function setup(opts: { lobby?: boolean } = {}) {
   const state = new MatchState();
@@ -126,5 +126,33 @@ describe('待合室(友達と遊ぶ部屋)', () => {
     const { state, m } = setup({ lobby: true });
     m.removePlayer('a');
     expect(state.host).toBe('b');
+  });
+});
+
+describe('見えている相手', () => {
+  it('壁の向こうの敵は見えず、スモークの向こうも見えない。味方と自分はいつも見える', () => {
+    const { state, m, a, b, toCombat } = setup();
+    toCombat();
+    Object.assign(a, { x: 2, z: 10 });
+    Object.assign(b, { x: 18, z: 10 });
+    expect(m.visibleTo('a').has('b')).toBe(false);
+    expect(m.visibleTo('a').has('a')).toBe(true);
+    Object.assign(b, { x: 2, z: -2 });
+    expect(m.visibleTo('a').has('b')).toBe(true);
+    // 間にスモーク
+    const g = new GrenadeState();
+    Object.assign(g, { kind: 'smoke', state: 'smoke', x: 2, y: 0.1, z: 4, left: 10 });
+    state.grenades.set('s', g);
+    // 見えなくなっても少しの間(0.4秒)は送る
+    expect(m.visibleTo('a').has('b')).toBe(true);
+    for (let i = 0; i < 0.5 / MOVE_DT; i++) m.tick(MOVE_DT);
+    expect(m.visibleTo('a').has('b')).toBe(false);
+  });
+  it('ラウンドの終わりは全員見える', () => {
+    const { state, m, a, b } = setup();
+    Object.assign(a, { x: 2, z: 10 });
+    Object.assign(b, { x: 18, z: 10 });
+    state.round.phase = 'end';
+    expect(m.visibleTo('a').has('b')).toBe(true);
   });
 });

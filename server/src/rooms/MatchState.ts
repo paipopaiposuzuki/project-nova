@@ -1,4 +1,4 @@
-import { MapSchema, Schema, type } from '@colyseus/schema';
+import { MapSchema, Schema, type, view } from '@colyseus/schema';
 import type { PlayerSimState } from '@nova/shared';
 
 export type Team = 'attack' | 'defense';
@@ -82,6 +82,9 @@ export class RoundState extends Schema {
   /** 試合に勝ったチーム(-1 = まだ) */
   @type('int8') matchWinner = -1;
   @type('uint8') teamSize = 3;
+  /** 部屋にいる人と Bot の数(見えている人しか届かないので、人数はここで知らせる) */
+  @type('uint8') humans = 0;
+  @type('uint8') bots = 0;
 }
 
 /** 装置 */
@@ -127,7 +130,11 @@ export class MatchState extends Schema {
   /** 友達と遊ぶ部屋(待合室で集まってから始める)か */
   @type('boolean') lobby = false;
   @type({ map: GrenadeState }) grenades = new MapSchema<GrenadeState>();
-  @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
+  /**
+   * プレイヤー。@view() なので、各クライアントには StateView に入れた人だけが届く
+   * (壁の向こうの敵は送らない。MatchRoom.updateViews)
+   */
+  @view() @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
   @type(RoundState) round = new RoundState();
   @type(DeviceState) device = new DeviceState();
   @type({ map: DropState }) drops = new MapSchema<DropState>();

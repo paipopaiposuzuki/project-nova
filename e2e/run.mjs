@@ -84,8 +84,8 @@ try {
   const info = await a.evaluate(() => {
     const s = window.__nova.debug.room.state;
     return {
-      size: s.players.size,
-      bots: [...s.players.values()].filter((p) => p.isBot).length,
+      size: s.round.humans + s.round.bots,
+      bots: s.round.bots,
       roomId: window.__nova.debug.room.roomId,
     };
   });
@@ -209,7 +209,31 @@ try {
   await a.evaluate(() => (window.__nova.G.pend.slot = 1));
   await a.waitForTimeout(600);
 
+  // 4d. 壁の向こうの敵は送られない。足音は聞こえる
+  await teleport(a, 2, 10);
+  await teleport(b, 18, 10);
+  await a.waitForTimeout(1200);
+  const hidden = await a.evaluate((id) => !window.__nova.debug.room.state.players.has(id), idb);
+  const steps0 = await a.evaluate(() => window.__nova.debug.stepCount.n);
+  await b.keyboard.down('KeyW');
+  await b.waitForTimeout(1500);
+  await b.keyboard.up('KeyW');
+  await a.waitForTimeout(400);
+  const steps = (await a.evaluate(() => window.__nova.debug.stepCount.n)) - steps0;
+  await teleport(b, 2, 0);
+  await a.waitForTimeout(1200);
+  const shownAgain = await a.evaluate((id) => window.__nova.debug.room.state.players.has(id), idb);
+  check(
+    '4d. 壁の向こうの敵は送られず(足音は届く)、見える所に出ると送られる',
+    hidden && steps > 0 && shownAgain,
+    `隠れている間 ${hidden}、足音 ${steps}回、見えると ${shownAgain}`,
+  );
+  await teleport(a, 0, 18);
+  await teleport(b, 0, 8);
+  await a.waitForTimeout(1000);
+
   // 5. 倒す → ラウンド終了 → 次のラウンド
+  await startAiming(a, idb);
   const moneyA = await a.evaluate(() => window.__nova.self.money);
   await a.evaluate(() => (window.__nova.G.mouseDown = true));
   const killed = await a
@@ -235,7 +259,7 @@ try {
   );
   await skipTo(a, 'buy');
   const r2 = await round(a);
-  const bAlive = (await serverPlayer(a, idb)).alive;
+  const bAlive = (await serverPlayer(b, idb)).alive;
   const moneyA2 = await a.evaluate(() => window.__nova.self.money);
   check(
     '5c. 次のラウンドが始まり、全員が復活、勝った側は+3000と撃破の+200',
@@ -423,7 +447,10 @@ try {
   });
   const lbInfo = await host.evaluate(() => {
     const s = window.__nova.debug.room.state;
-    return { size: s.players.size, bots: [...s.players.values()].filter((p) => p.isBot).map((p) => p.group) };
+    return {
+      size: s.round.humans + s.round.bots,
+      bots: [...s.players.values()].filter((p) => p.isBot).map((p) => p.group),
+    };
   });
   await enterGame(guest);
   const guestLocked = await guest.evaluate(() => window.__nova.G.locked);

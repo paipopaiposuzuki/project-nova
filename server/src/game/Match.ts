@@ -6,8 +6,11 @@ import {
   BUY_ZONES,
   DEVICE,
   ECONOMY,
+  BULLET_BOXES,
   KNIFE,
   KNIFE_INDEX,
+  raycastBoxes,
+  segmentThroughSmoke,
   PLAYER,
   ROUND_TIME,
   SHOP,
@@ -74,6 +77,10 @@ export interface MatchHooks {
   nade?(msg: NadeMsg): void;
   /** 振った人以外へ:ナイフ */
   swing?(msg: SwingMsg): void;
+  /** 試合が始まる直前(数値の読み直しに使う) */
+  matchStart?(): void;
+  /** 足音(走っている人) */
+  step?(sid: string, x: number, z: number): void;
 }
 
 /** 撃った人が見ていた位置を返す(サーバーの巻き戻し)。Bot や巻き戻しなしでは今の位置 */
@@ -87,6 +94,52 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const inBox = (x: number, z: number, b: { minX: number; maxX: number; minZ: number; maxZ: number }) =>
   x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ;
 const BOT_NAMES = ['NOVA', 'ECHO', 'VOLT', 'RAZE', 'ONYX', 'LYNX'];
+
+/** 見えている相手の判定:少し先(秒)の位置でも調べる / 見えなくなってから送り続ける秒数 */
+const LOOKAHEAD = 0.15;
+const VISIBLE_GRACE = 0.4;
+
+/** 目のどれかから、体の点(頭・胸・足・左右の肩)のどれかが壁とスモークに遮られずに見えるか */
+export function canSeeBody(
+  eyes: readonly Vec3[],
+  p: { x: number; y: number; z: number; vx: number; vz: number; cr: number },
+  smokes: readonly Vec3[],
+): boolean {
+  const drop = 0.5 * p.cr;
+  const bases = [
+    { x: p.x, z: p.z },
+    { x: p.x + p.vx * LOOKAHEAD, z: p.z + p.vz * LOOKAHEAD },
+  ];
+  for (const e of eyes)
+    for (const b of bases) {
+      // 目から見て左右の肩
+      const dx = b.x - e.x;
+      const dz = b.z - e.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const sx = (-dz / len) * 0.35;
+      const sz = (dx / len) * 0.35;
+      const pts: Vec3[] = [
+        { x: b.x, y: p.y + 1.64 - drop, z: b.z },
+        { x: b.x, y: p.y + 1.0 - drop / 2, z: b.z },
+        { x: b.x, y: p.y + 0.25, z: b.z },
+        { x: b.x + sx, y: p.y + 1.25 - drop, z: b.z + sz },
+        { x: b.x - sx, y: p.y + 1.25 - drop, z: b.z - sz },
+      ];
+      for (const t of pts) if (lineOfSight(e, t, smokes)) return true;
+    }
+  return false;
+}
+
+function lineOfSight(a: Vec3, b: Vec3, smokes: readonly Vec3[]): boolean {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const dz = b.z - a.z;
+  const dist = Math.hypot(dx, dy, dz);
+  if (dist < 0.01) return true;
+  const hit = raycastBoxes(a, { x: dx / dist, y: dy / dist, z: dz / dist }, BULLET_BOXES, dist);
+  if (hit && hit.t < dist - 0.05) return false;
+  return !smokes.some((c) => segmentThroughSmoke(a, b, c));
+}
 
 export class Match {
   readonly teamSize: number;
@@ -251,6 +304,7 @@ export class Match {
   /* ---------------- 試合とラウンド ---------------- */
 
   startMatch() {
+    this.hooks.matchStart?.();
     const r = this.round;
     r.num = 0;
     r.score0 = 0;
@@ -391,6 +445,10 @@ export class Match {
   tick(dt: number) {
     this.time += dt;
     const r = this.round;
+    let humans = 0;
+    for (const p of this.state.players.values()) if (!p.isBot) humans++;
+    r.humans = humans;
+    r.bots = this.state.players.size - humans;
     if (r.phase === 'waiting' || r.phase === 'lobby') return;
     // Bot も人と同じ入力で動かす
     for (const [sid, brain] of this.bots) {
@@ -421,6 +479,7 @@ export class Match {
     }
     this.autoPickups();
     this.tickGrenades(dt);
+    this.tickFootsteps(dt);
     for (const p of this.state.players.values()) if (p.blind > 0) p.blind = Math.max(0, p.blind - dt);
   }
 
@@ -503,6 +562,66 @@ export class Match {
     // 設置されたら、残り時間は爆発までの時間になる
     this.round.timeLeft = Math.max(this.round.timeLeft, ROUND_TIME.detonate);
     void sid;
+  }
+
+  /* ---------------- 足音 ---------------- */
+
+  private stepDist = new Map<string, number>();
+  /** 走っている人(4.5m/s 超、地面の上)は 2.3m ごとに足音を出す(クライアントの自分の足音と同じ決まり) */
+  private tickFootsteps(dt: number) {
+    for (const [sid, p] of this.state.players) {
+      const hs = Math.hypot(p.vx, p.vz);
+      if (!p.alive || !p.ground || hs <= 4.5) {
+        this.stepDist.set(sid, 1.6);
+        continue;
+      }
+      const d = (this.stepDist.get(sid) ?? 1.6) + hs * dt;
+      if (d > 2.3) {
+        this.stepDist.set(sid, 0);
+        this.hooks.step?.(sid, p.x, p.z);
+      } else this.stepDist.set(sid, d);
+    }
+  }
+
+  /* ---------------- 見えている相手(壁の向こうの敵は送らない) ---------------- */
+
+  /** 最後に見えていた時刻:viewer → target → time */
+  private lastSeen = new Map<string, Map<string, number>>();
+
+  /**
+   * viewer に送ってよいプレイヤーの一覧。自分・味方・倒された人はいつも見える。
+   * 生きている敵は、目から体のどこかが見えるときだけ(壁とスモークで遮る)。
+   * 少し先の位置でも調べ、見えなくなってからも 0.4 秒は送り続ける(飛び出しやちらつきを防ぐ)。
+   * 倒されて観戦している人は、生きている味方のだれかから見える敵を見る。
+   * 待合室・ラウンドの終わりなどは全員見える。
+   */
+  visibleTo(viewer: string): Set<string> {
+    const out = new Set<string>();
+    const me = this.state.players.get(viewer);
+    const phase = this.round.phase;
+    const all = !me || phase === 'lobby' || phase === 'waiting' || phase === 'end' || phase === 'matchEnd';
+    const seenMap = this.lastSeen.get(viewer) ?? new Map<string, number>();
+    this.lastSeen.set(viewer, seenMap);
+    const eyes: Vec3[] = [];
+    if (me && !all) {
+      const watchers = me.alive
+        ? [me]
+        : [...this.state.players.values()].filter((o) => o.alive && o.team === me.team);
+      for (const w of watchers) {
+        const e = this.eyeOf(w);
+        eyes.push(e, { x: e.x + w.vx * LOOKAHEAD, y: e.y, z: e.z + w.vz * LOOKAHEAD });
+      }
+    }
+    const smokes = this.smokes();
+    for (const [id, p] of this.state.players) {
+      if (all || id === viewer || !p.alive || p.team === me!.team) {
+        out.add(id);
+        continue;
+      }
+      if (canSeeBody(eyes, p, smokes)) seenMap.set(id, this.time);
+      if (this.time - (seenMap.get(id) ?? -99) <= VISIBLE_GRACE) out.add(id);
+    }
+    return out;
   }
 
   /* ---------------- 投げ物 ---------------- */
@@ -608,7 +727,7 @@ export class Match {
       shooter.kills++;
       shooter.money = addMoney(shooter.money, ECONOMY.killReward);
       this.onDeath(vid, v);
-      this.hooks.kill?.({ killer: sid, victim: vid, w, head });
+      this.hooks.kill?.({ killer: sid, victim: vid, w, head, kn: shooter.name, vn: v.name });
     }
   }
 

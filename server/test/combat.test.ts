@@ -49,7 +49,29 @@ describe('MatchRoom の撃ち合い', () => {
     expect(pb.alive).toBe(false);
     expect(pb.hp).toBe(0);
     expect(room.state.players.get(a.sessionId)!.kills).toBe(1);
-    expect(kills).toEqual([{ killer: a.sessionId, victim: b.sessionId, w: expect.any(Number), head: false }]);
+    expect(kills).toEqual([
+      expect.objectContaining({ killer: a.sessionId, victim: b.sessionId, head: false, kn: 'A', vn: 'B' }),
+    ]);
+  });
+
+  it('壁の向こうの敵はクライアントに送られず、見えると送られる', async () => {
+    const room = await colyseus.createRoom<MatchRoom>(ROOM_NAME);
+    const a = await colyseus.connectTo(room, { name: 'A' });
+    const b = await colyseus.connectTo(room, { name: 'B' });
+    a.send('debug:nobots');
+    a.send('debug:skip');
+    await room.waitForNextPatch();
+    // 東の内壁(x=6〜14, z=-2〜20)をはさむ
+    a.send('debug:teleport', { x: 2, z: 10 });
+    b.send('debug:teleport', { x: 18, z: 10 });
+    await wait(400);
+    expect(room.state.round.phase).toBe('combat');
+    expect(a.state.players.has(b.sessionId)).toBe(false);
+    expect(a.state.players.has(a.sessionId)).toBe(true);
+    // 同じ通路に出ると見える
+    b.send('debug:teleport', { x: 2, z: 0 });
+    await wait(400);
+    expect(a.state.players.has(b.sessionId)).toBe(true);
   });
 
   it('入力をまとめて大量に送っても、1刻みに1つずつしか進まない(速度の上限)', async () => {

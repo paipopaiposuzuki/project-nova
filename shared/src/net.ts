@@ -53,7 +53,19 @@ export interface KillMsg {
   /** 武器の番号(WEAPON_IDS) */
   w: number;
   head: boolean;
+  /** 名前(見えていない相手の名前も出せるように) */
+  kn: string;
+  vn: string;
 }
+
+/** サーバー → 近くの人:足音(見えていない相手の足音も聞こえるように) */
+export interface StepMsg {
+  x: number;
+  z: number;
+}
+
+/** 足音が届く距離(m) */
+export const STEP_HEAR_RANGE = 30;
 
 /** クライアント → サーバー:武器を買う(フェーズ2はお金なし) */
 export interface BuyMsg {

@@ -1,0 +1,17 @@
+# Render の Blueprint(無料プランで、ゲームサーバーが画面も配る)。手順は docs/deploy.md
+services:
+  - type: web
+    name: project-nova
+    runtime: node
+    plan: free
+    # 日本から近い地域
+    region: singapore
+    # 画面のビルドに devDependencies(Vite など)が要るので --include=dev
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: '22'

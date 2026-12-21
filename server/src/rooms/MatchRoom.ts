@@ -8,12 +8,16 @@ import {
   SIM_RATE,
   type BuyMsg,
   type HelloMsg,
+  type StepMsg,
+  STEP_HEAR_RANGE,
   type PlayerCommand,
   type ShopItem,
 } from '@nova/shared';
 import { networkInterfaces } from 'node:os';
 import { Match, type SeenFn } from '../game/Match.ts';
-import { MatchState, PlayerInput } from './MatchState.ts';
+import { currentTuning, onTuningChange, refreshTuning } from '../tuning.ts';
+import { StateView } from '@colyseus/schema';
+import { MatchState, PlayerInput, PlayerState } from './MatchState.ts';
 
 export interface JoinOptions {
   name?: string;
@@ -69,8 +73,20 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
         kill: (m) => this.broadcast('kill', m),
         nade: (m) => this.broadcast('nade', m),
         swing: (m) => this.broadcast('swing', m, { except: this.clients.getById(m.id) }),
+        // 試合の始めに tuning.json を読み直す(変わっていれば全部屋のクライアントに配られる)
+        matchStart: () => refreshTuning(),
+        // 足音は近くの人にだけ(見えていない相手の足音も聞こえる)
+        step: (sid, x, z) => {
+          for (const c of this.clients) {
+            if (c.sessionId === sid) continue;
+            const me = this.state.players.get(c.sessionId);
+            if (me && Math.hypot(me.x - x, me.z - z) <= STEP_HEAR_RANGE)
+              c.send('step', { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 } satisfies StepMsg);
+          }
+        },
       },
     );
+    this.offTuning = onTuningChange((t) => this.broadcast('tuning', { t }));
     this.onMessage('team', (client: Client, msg: { group: number }) => {
       if (msg?.group === 0 || msg?.group === 1) this.match.chooseTeam(client.sessionId, msg.group);
     });
@@ -113,12 +129,51 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     const name = (options?.name ?? '').slice(0, 16) || `Player ${this.clients.length}`;
     this.match.addHuman(client.sessionId, name);
     this.credit.set(client.sessionId, 0);
+    // 見えている人だけを送る(players は @view())
+    client.view = new StateView();
+    this.shown.set(client.sessionId, new Set());
+    this.updateView(client);
     client.send('hello', { lan: lanAddresses() } satisfies HelloMsg);
+    client.send('tuning', { t: currentTuning() });
   }
 
   override onLeave(client: Client) {
     this.match.removePlayer(client.sessionId);
     this.credit.delete(client.sessionId);
+    this.shown.delete(client.sessionId);
+  }
+
+  private offTuning: (() => void) | null = null;
+  /** 各クライアントの StateView に入れているプレイヤー */
+  private shown = new Map<string, Set<PlayerState>>();
+  private viewTick = 0;
+
+  /** そのクライアントに見えているプレイヤーだけを StateView に入れる */
+  private updateView(client: Client) {
+    const view = client.view;
+    const shown = this.shown.get(client.sessionId);
+    if (!view || !shown) return;
+    const vis = this.match.visibleTo(client.sessionId);
+    for (const p of shown) if (!this.state.players.has(this.idOf(p) ?? '')) shown.delete(p);
+    for (const [id, p] of this.state.players) {
+      const want = vis.has(id);
+      if (want && !shown.has(p)) {
+        view.add(p);
+        shown.add(p);
+      } else if (!want && shown.has(p)) {
+        view.remove(p);
+        shown.delete(p);
+      }
+    }
+  }
+
+  private idOf(p: PlayerState): string | undefined {
+    for (const [id, o] of this.state.players) if (o === p) return id;
+    return undefined;
+  }
+
+  override onDispose() {
+    this.offTuning?.();
   }
 
   private tick(dt: number) {
@@ -133,6 +188,8 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       this.credit.set(sid, credit);
     }
     this.match.tick(dt);
+    // 見えている相手の更新は毎秒20回
+    if (++this.viewTick % 3 === 0) for (const c of this.clients) this.updateView(c);
   }
 }
 
