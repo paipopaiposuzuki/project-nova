@@ -1,0 +1,10 @@
+{
+  "$memo": "案C:頭のダメージを下げ、ライフルのぶれを大きくする。胴の発数はショットガン以外そのまま",
+  "weapons": {
+    "classic": { "head": 52 },
+    "sheriff": { "head": 90 },
+    "smg": { "head": 54 },
+    "shotgun": { "body": 18, "head": 27 },
+    "rifle": { "head": 78, "spread": 0.006, "bloom": 0.006 }
+  }
+}
