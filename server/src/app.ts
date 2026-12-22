@@ -6,6 +6,7 @@ import { defineRoom, defineServer } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { ROOM_NAME } from '@nova/shared';
 import { MatchRoom } from './rooms/MatchRoom.ts';
+import { currentTuning } from './tuning.ts';
 
 /** ビルドしたクライアント(npm run build で client/dist にできる) */
 const CLIENT_DIST = resolve(dirname(fileURLToPath(import.meta.url)), '../../client/dist');
@@ -20,13 +21,18 @@ export function createServer(opts: { serveClient?: boolean } = {}) {
     transport: new WebSocketTransport(),
     greet: false,
     rooms: {
-      // 1チームの人数(size)が違う部屋は分ける
-      [ROOM_NAME]: defineRoom(MatchRoom).filterBy(['size']),
+      // 1チームの人数(size)と Bot の強さ(botLevel)が違う部屋は分ける
+      [ROOM_NAME]: defineRoom(MatchRoom).filterBy(['size', 'botLevel']),
     },
     express: (app) => {
       // 公開先の死活確認用
       app.get('/health', (_req, res) => {
         res.json({ ok: true });
+      });
+      // 今の数値の上書き。部屋に入る前のルール画面が使う(開発中は画面と別のポートなので、どこからでも読める)
+      app.get('/tuning', (_req, res) => {
+        res.set('Access-Control-Allow-Origin', '*').set('Cache-Control', 'no-store');
+        res.json({ t: currentTuning() });
       });
       if (serveClient) {
         app.use(express.static(CLIENT_DIST, { index: 'index.html', maxAge: '1h' }));

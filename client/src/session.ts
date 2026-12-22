@@ -7,6 +7,7 @@
 import { Client, Callbacks, type Room } from '@colyseus/sdk';
 import { Predict, type Reconciler } from '@colyseus/sdk/predict';
 import {
+  BOT_LEVEL_NAMES,
   DEFAULT_SERVER_PORT,
   INTERP_DELAY_MS,
   MOVE_DT,
@@ -17,6 +18,8 @@ import {
   resetTuning,
   stepOptionsFor,
   stepPlayer,
+  toBotLevel,
+  type BotLevel,
   type HelloMsg,
   type HitMsg,
   type NadeMsg,
@@ -93,6 +96,9 @@ export function serverUrl(): string {
   if (import.meta.env.DEV) return `${proto}://${location.hostname}:${DEFAULT_SERVER_PORT}`;
   return `${proto}://${location.host}`;
 }
+
+/** 画面と同じサーバーの http の住所(数値の取り寄せ用) */
+export const serverHttpUrl = () => serverUrl().replace(/^ws/, 'http');
 
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -185,7 +191,8 @@ function setupSelf(p: ServerPlayer, input: ReturnType<Room['input']>) {
 function updateOnline() {
   if (!room || !predict || !input) return;
   // 状態は接続後に届くので、毎フレーム読み直す
-  const rs = room.state as unknown as { round?: RoundView; device?: DeviceView };
+  const rs = room.state as unknown as { round?: RoundView; device?: DeviceView; botLevel?: string };
+  world.botLevel = toBotLevel(rs.botLevel);
   world.round = rs.round ?? null;
   world.device = rs.device ?? null;
   const num = world.round?.num ?? 0;
@@ -229,12 +236,15 @@ function updateOnline() {
   // 見えている人しか届かないので、人数ではなく試合の形を出す
   const rd = world.round;
   $('pc').textContent = rd
-    ? `${rd.teamSize}対${rd.teamSize}・${rd.humans}人${rd.bots ? `+Bot ${rd.bots}` : ''}`
+    ? `${rd.teamSize}対${rd.teamSize}・${rd.humans}人${rd.bots ? `+Bot ${rd.bots}(${BOT_LEVEL_NAMES[world.botLevel]})` : ''}`
     : '';
 }
 
 /** 入り方:部屋を作る(友達と遊ぶ。待合室で集まってから始める)/ URL の部屋に入る / すぐ遊ぶ(Bot と、空いている部屋へ) */
-export type ConnectMode = { create: { size: 2 | 3 } } | { join: string } | { quick: { size: 2 | 3 } };
+export type ConnectMode =
+  | { create: { size: 2 | 3; botLevel: BotLevel } }
+  | { join: string }
+  | { quick: { size: 2 | 3; botLevel: BotLevel } };
 
 /** つながったら true。失敗したらオフラインのまま */
 export async function connect(name: string, mode: ConnectMode): Promise<boolean> {
@@ -244,10 +254,10 @@ export async function connect(name: string, mode: ConnectMode): Promise<boolean>
     const client = new Client(serverUrl());
     const r =
       'create' in mode
-        ? await client.create(ROOM_NAME, { name, size: mode.create.size, private: true })
+        ? await client.create(ROOM_NAME, { name, ...mode.create, private: true })
         : 'join' in mode
           ? await client.joinById(mode.join, { name })
-          : await client.joinOrCreate(ROOM_NAME, { name, size: mode.quick.size });
+          : await client.joinOrCreate(ROOM_NAME, { name, ...mode.quick });
     room = r;
     predict = Predict.get(r, { mode: 'lerp', delay: INTERP_DELAY_MS });
     predict.attachAll('players', { fields: ['x', 'y', 'z', 'cr'], mode: 'lerp', snap: 3 });
@@ -322,6 +332,7 @@ export function lobbyInfo() {
   const st = room.state as unknown as {
     host: string;
     lobby: boolean;
+    botLevel: string;
     round: RoundView;
     players: Map<string, ServerPlayer & { isBot: boolean; group: number }>;
   };
@@ -332,12 +343,14 @@ export function lobbyInfo() {
     me: room.sessionId,
     host: st.host,
     lobby: st.lobby,
+    botLevel: toBotLevel(st.botLevel),
     phase: st.round?.phase ?? '',
     teamSize: st.round?.teamSize ?? 3,
     players,
   };
 }
 export const chooseTeam = (group: 0 | 1) => room?.send('team', { group });
+export const chooseBotLevel = (level: BotLevel) => room?.send('botLevel', { level });
 export const startMatch = () => room?.send('start');
 
 /** 毎フレーム:自分を進め、他プレイヤーを補間する */

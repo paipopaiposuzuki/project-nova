@@ -121,6 +121,13 @@
           Bot が入ります。
         </p>
         <label class="nm">名前 <input id="pname" maxlength="16" autocomplete="off" /></label>
+        <div class="q lv" id="lvEntry">
+          <span>Bot の強さ</span>
+          <div>
+            <button data-lv="easy">やさしい</button><button data-lv="normal">ふつう</button
+            ><button data-lv="hard">つよい</button>
+          </div>
+        </div>
         <div class="entry">
           <button id="go" disabled>読み込み中…</button>
           <div class="sub" id="entryBtns">
@@ -128,6 +135,7 @@
             <button class="sec" id="mkRoom2">部屋を作る(2対2)</button>
             <button class="sec" id="practice">練習場(ひとり)</button>
           </div>
+          <button class="sec" id="rulesOv">ルールを見る(H)</button>
         </div>
         <p class="note" id="entryMsg"></p>
         <div class="keys">
@@ -138,7 +146,8 @@
           ><span><kbd>3</kbd>ナイフ</span
           ><span><kbd>4</kbd><kbd>5</kbd>スモーク・フラッシュ(左クリックで遠く、右クリックで近く)</span
           ><span><kbd>F</kbd>長押しで設置・解除</span><span><kbd>G</kbd>捨てる</span
-          ><span><kbd>E</kbd>拾う</span><span><kbd>B</kbd>購入画面</span><span><kbd>Esc</kbd>一時停止</span>
+          ><span><kbd>E</kbd>拾う</span><span><kbd>B</kbd>購入画面</span><span><kbd>H</kbd>ルール</span
+          ><span><kbd>Esc</kbd>一時停止</span>
         </div>
       </div>
       <div class="side">
@@ -192,7 +201,17 @@
           </div>
         </div>
         <p class="note">空いている枠は、開始したときに Bot が入ります。</p>
-        <button id="lbStart">開始する</button>
+        <div class="q lv" id="lvLobby">
+          <span>Bot の強さ</span>
+          <div>
+            <button data-lv="easy">やさしい</button><button data-lv="normal">ふつう</button
+            ><button data-lv="hard">つよい</button>
+          </div>
+        </div>
+        <div class="lbBtns">
+          <button id="lbStart">開始する</button>
+          <button class="sec" id="rulesLb">ルールを見る(H)</button>
+        </div>
         <p class="note" id="lbWait"></p>
       </div>
     </div>
@@ -215,6 +234,15 @@
         <div class="cards" id="cards3"></div>
         <div class="grp">投げ物</div>
         <div class="cards" id="cards4"></div>
+      </div>
+    </div>
+    <div id="rules" role="dialog" aria-modal="true" aria-labelledby="rulesT" hidden>
+      <div class="side rl">
+        <div class="bhead">
+          <h2 id="rulesT">ルール</h2>
+          <button class="sec" id="rclose">閉じる(H)</button>
+        </div>
+        <div id="rulesBody"></div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

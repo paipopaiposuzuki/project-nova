@@ -38,6 +38,24 @@ describe('MatchRoom', () => {
     expect(room.maxClients).toBe(4);
   });
 
+  it('「すぐ遊ぶ」は、Bot の強さが同じ部屋にだけ相乗りする。知らない強さは「ふつう」', async () => {
+    const quick = (botLevel: string) => colyseus.sdk.joinOrCreate(ROOM_NAME, { size: 3, botLevel });
+    const a = await quick('hard');
+    const b = await quick('easy');
+    const c = await quick('hard');
+    expect(c.roomId).toBe(a.roomId);
+    expect(b.roomId).not.toBe(a.roomId);
+    expect(colyseus.getRoomById<MatchRoom>(a.roomId).state.botLevel).toBe('hard');
+    expect(colyseus.getRoomById<MatchRoom>(b.roomId).state.botLevel).toBe('easy');
+    const odd = await colyseus.createRoom<MatchRoom>(ROOM_NAME, { botLevel: 'x' });
+    expect(odd.state.botLevel).toBe('normal');
+  });
+
+  it('/tuning は今の数値の上書きを返す', async () => {
+    const res = await colyseus.http.get('/tuning');
+    expect(res.data).toEqual({ t: null });
+  });
+
   it('6人で満員になる', async () => {
     const room = await colyseus.createRoom<MatchRoom>(ROOM_NAME);
     for (let i = 0; i < 6; i++) await colyseus.connectTo(room);

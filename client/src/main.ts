@@ -5,6 +5,7 @@ import { cameraInSmoke, updateProps } from './props.ts';
 import { updateFx } from './fx.ts';
 import { countFps, deathBanner, drawMinimap, hud, roundHud, updateHudFx } from './hud.ts';
 import { initInput, setQ } from './input.ts';
+import { initRules, refreshRules } from './rules.ts';
 import { cam, renderFrame } from './render.ts';
 import { debug, updateSession } from './session.ts';
 import { initEntry, updateLobby } from './lobby.ts';
@@ -73,6 +74,7 @@ function frame(now: number) {
   updateFx(dt);
   updateProps(dt, G.time);
   refreshBuy();
+  refreshRules(G.time);
   updateHudFx(dt);
   updateViewmodel(dt);
   mLight.position.copy(cam.position);
@@ -127,6 +129,7 @@ function updateScreenFx(dt: number) {
 function boot() {
   initInput();
   initEntry();
+  initRules();
   setQ(settings.hq);
   buildVM();
   makeThumbs();

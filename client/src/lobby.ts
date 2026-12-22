@@ -5,7 +5,8 @@
  * - 待合室:招待 URL のコピー、チームの選択、部屋を作った人の「開始する」
  */
 import { lock } from './input.ts';
-import { chooseTeam, connect, lobbyInfo, startMatch, type ConnectMode } from './session.ts';
+import { toBotLevel, type BotLevel } from '@nova/shared';
+import { chooseBotLevel, chooseTeam, connect, lobbyInfo, startMatch, type ConnectMode } from './session.ts';
 import { G, world } from './state.ts';
 import { $, store } from './util.ts';
 
@@ -14,6 +15,17 @@ const goBtn = $<HTMLButtonElement>('go');
 const msg = $('entryMsg');
 let busy = false;
 let practice = false;
+
+/** 入口で選んだ Bot の強さ(次に開いたときも覚えておく) */
+let entryLevel: BotLevel = toBotLevel(store.get('botLevel', 'normal'));
+
+const levelButtons = (id: string) => [...$(id).querySelectorAll<HTMLButtonElement>('button')];
+function showLevel(id: string, level: BotLevel, enabled = true) {
+  for (const b of levelButtons(id)) {
+    b.setAttribute('aria-pressed', String(b.dataset.lv === level));
+    b.disabled = !enabled;
+  }
+}
 
 const playerName = () => nameInput.value.trim().slice(0, 16) || `Player-${Math.floor(Math.random() * 1000)}`;
 
@@ -33,6 +45,7 @@ async function enter(mode: ConnectMode) {
 function refreshEntry() {
   const online = world.online;
   $('entryBtns').hidden = online;
+  $('lvEntry').hidden = online;
   nameInput.parentElement!.hidden = online;
   goBtn.disabled = busy;
   goBtn.textContent = online || practice ? 'ゲームに入る' : 'すぐ遊ぶ(Bot と)';
@@ -42,10 +55,19 @@ export function initEntry() {
   nameInput.value = store.get('name', '');
   goBtn.addEventListener('click', () => {
     if (world.online || practice) lock();
-    else void enter({ quick: { size: 3 } });
+    else void enter({ quick: { size: 3, botLevel: entryLevel } });
   });
-  $('mkRoom3').addEventListener('click', () => void enter({ create: { size: 3 } }));
-  $('mkRoom2').addEventListener('click', () => void enter({ create: { size: 2 } }));
+  $('mkRoom3').addEventListener('click', () => void enter({ create: { size: 3, botLevel: entryLevel } }));
+  $('mkRoom2').addEventListener('click', () => void enter({ create: { size: 2, botLevel: entryLevel } }));
+  showLevel('lvEntry', entryLevel);
+  for (const b of levelButtons('lvEntry'))
+    b.addEventListener('click', () => {
+      entryLevel = toBotLevel(b.dataset.lv);
+      store.set('botLevel', entryLevel);
+      showLevel('lvEntry', entryLevel);
+    });
+  for (const b of levelButtons('lvLobby'))
+    b.addEventListener('click', () => chooseBotLevel(toBotLevel(b.dataset.lv)));
   $('practice').addEventListener('click', () => {
     practice = true;
     refreshEntry();
@@ -142,6 +164,7 @@ export function updateLobby(dt: number) {
     tm.querySelector('button')!.disabled = mine || members.length >= info.teamSize;
   }
   const host = info.host === info.me;
+  showLevel('lvLobby', info.botLevel, host);
   $('lbStart').hidden = !host;
   $('lbWait').textContent = host ? '' : '部屋を作った人が開始するのを待っています。';
 }

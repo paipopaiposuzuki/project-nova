@@ -441,6 +441,38 @@ try {
     invite.includes('?room=') && startVisible[0] && !startVisible[1],
     `URL ${invite}、開始ボタン(作った人 / 友達)${startVisible.join(' / ')}`,
   );
+  // 9d. Bot の強さ:部屋を作った人だけが選べ、全員に見える
+  const level = (p) =>
+    p.evaluate(() => {
+      const bs = [...document.querySelectorAll('#lvLobby button')];
+      return {
+        on: bs
+          .filter((x) => x.getAttribute('aria-pressed') === 'true')
+          .map((x) => x.dataset.lv)
+          .join(),
+        enabled: bs.every((x) => !x.disabled),
+      };
+    });
+  await host.click('#lvLobby [data-lv="hard"]');
+  for (const p of [host, guest])
+    await p
+      .waitForFunction(
+        () => document.querySelector('#lvLobby [data-lv="hard"]').getAttribute('aria-pressed') === 'true',
+        null,
+        { timeout: 5000 },
+      )
+      .catch(() => {});
+  const lv = [await level(host), await level(guest)];
+  check(
+    '9d. 待合室で部屋を作った人が Bot の強さを選ぶと、友達の画面にも出る',
+    lv[0].on === 'hard' && lv[1].on === 'hard' && lv[0].enabled && !lv[1].enabled,
+    `作った人 ${lv[0].on}、友達 ${lv[1].on}(押せる ${lv[1].enabled})`,
+  );
+  // 9e. ルール画面:待合室ではボタンで開いて閉じられる
+  await guest.click('#rulesLb');
+  const rulesLobby = await guest.textContent('#rulesBody');
+  await guest.keyboard.press('Escape');
+  const lobbyBack = (await guest.isHidden('#rules')) && (await guest.isVisible('#lobby'));
   await host.click('#lbStart');
   await host.waitForFunction(() => window.__nova.debug.room.state.round.phase === 'buy', null, {
     timeout: 10000,
@@ -458,6 +490,34 @@ try {
     '9b. 開始すると足りない分を Bot で埋めて2対2が始まり、友達も入れる',
     lbInfo.size === 4 && lbInfo.bots.every((g) => g === 1) && guestLocked,
     `${lbInfo.size}人、Bot のチーム ${lbInfo.bots.join(',')}`,
+  );
+  await guest.keyboard.press('KeyH');
+  await guest.waitForFunction(() => !window.__nova.G.locked, null, { timeout: 5000 }).catch(() => {});
+  const inGame = {
+    rules: await guest.isVisible('#rules'),
+    pause: await guest.isVisible('#ov'),
+    text: await guest.textContent('#rulesBody'),
+    // 小さい画面でも、最後の項目までスクロールして見られる
+    bottom: await guest.evaluate(() => {
+      const body = document.getElementById('rulesBody');
+      body.scrollTop = body.scrollHeight;
+      return body.lastElementChild.getBoundingClientRect().bottom <= innerHeight;
+    }),
+  };
+  await guest.keyboard.press('KeyH');
+  await guest.waitForFunction(() => window.__nova.G.locked, null, { timeout: 5000 }).catch(() => {});
+  const back = await guest.evaluate(() => window.__nova.G.locked);
+  check(
+    '9e. ルール画面は待合室のボタンとゲーム中の H で開き、H で閉じるとゲームに戻る',
+    rulesLobby.includes('勝ち方') &&
+      lobbyBack &&
+      inGame.rules &&
+      !inGame.pause &&
+      inGame.bottom &&
+      inGame.text.includes('この部屋の Bot は「つよい」') &&
+      back &&
+      (await guest.isHidden('#rules')),
+    `待合室 ${lobbyBack}、ゲーム中 ${inGame.rules}、戻る ${back}`,
   );
   await send(guest, 'debug:kill');
   await guest

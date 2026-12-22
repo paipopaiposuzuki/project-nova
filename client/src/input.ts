@@ -1,6 +1,7 @@
 /** 入力:ポインターロック・マウス・キー・設定画面(試作と同じ)。 */
 import { audio, setVolume } from './audio.ts';
 import { closeBuy, openBuy } from './buy.ts';
+import { closeRules, openRules } from './rules.ts';
 import { cv, resize } from './render.ts';
 import { G, curWeapon, player, self, sim, stats, world } from './state.ts';
 import { $, clamp, settings, store, type SettingKey } from './util.ts';
@@ -40,6 +41,7 @@ export function initInput() {
     if (G.locked) {
       $('ov').hidden = true;
       closeBuy();
+      closeRules();
       if (!G.started) {
         G.started = true;
         document.body.classList.remove('menu');
@@ -47,7 +49,7 @@ export function initInput() {
     } else {
       G.mouseDown = false;
       clearKeys();
-      if (!G.buyOpen) showOv();
+      if (!G.buyOpen && !G.rulesOpen) showOv();
     }
   });
   const fmts: [SettingKey, (v: number) => string][] = [
@@ -104,6 +106,20 @@ export function initInput() {
       if (e.code === 'KeyB') lock();
       else showOv();
       return;
+    }
+    if (G.rulesOpen) {
+      if (e.repeat || (e.code !== 'KeyH' && e.code !== 'Escape')) return;
+      e.preventDefault();
+      closeRules(e.code === 'KeyH');
+      return;
+    }
+    // 名前の入力中や購入画面では開かない
+    if (e.code === 'KeyH' && !e.repeat && !G.buyOpen && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (!(e.target instanceof HTMLInputElement && e.target.type === 'text')) {
+        e.preventDefault();
+        openRules();
+        return;
+      }
     }
     if (!G.locked) return;
     G.keys[e.code] = true;

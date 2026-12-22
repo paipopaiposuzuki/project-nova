@@ -3,6 +3,7 @@
  * 段階:waiting → buy(20秒)→ combat(90秒)→ end(5秒)→ 次のラウンド … → matchEnd(10秒)→ 次の試合
  */
 import {
+  BOT_LEVEL_IDS,
   BUY_ZONES,
   DEVICE,
   ECONOMY,
@@ -41,9 +42,11 @@ import {
   sideOf,
   stepPlayer,
   sumDamage,
+  toBotLevel,
   tracePellet,
   weaponAt,
   weaponIndex,
+  type BotLevel,
   type Group,
   type GrenadeSim,
   type HitMsg,
@@ -162,12 +165,13 @@ export class Match {
 
   constructor(
     readonly state: MatchState,
-    opts: { teamSize?: number; rng?: () => number; lobby?: boolean } = {},
+    opts: { teamSize?: number; rng?: () => number; lobby?: boolean; botLevel?: BotLevel } = {},
     private hooks: MatchHooks = {},
   ) {
     this.teamSize = opts.teamSize === 2 ? 2 : 3;
     this.state.round.teamSize = this.teamSize;
     this.state.lobby = !!opts.lobby;
+    this.state.botLevel = toBotLevel(opts.botLevel);
     if (opts.lobby) this.state.round.phase = 'lobby';
     this.rng = opts.rng ?? Math.random;
   }
@@ -228,6 +232,14 @@ export class Match {
     if (this.humans().filter((h) => h.group === group && h !== p).length >= this.teamSize) return false;
     p.group = group;
     p.team = sideOf(group, 1);
+    return true;
+  }
+
+  /** Bot の強さを選ぶ(待合室の間、部屋を作った人だけ) */
+  chooseBotLevel(sid: string, level: unknown): boolean {
+    if (this.round.phase !== 'lobby' || sid !== this.state.host) return false;
+    if (!BOT_LEVEL_IDS.includes(level as BotLevel)) return false;
+    this.state.botLevel = level as BotLevel;
     return true;
   }
 

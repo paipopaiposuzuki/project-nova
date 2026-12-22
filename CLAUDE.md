@@ -6,6 +6,7 @@
 
 - `shared/` — サーバーとクライアントの共通コード(TypeScript のまま読み込む。ビルドなし)
   - `config/weapons.ts` 武器の数値(試作の `const W` と同じ)
+  - `config/bots.ts` Bot の強さ3段階の数値(`tuning.json` の `bots` で上書きできる)
   - `src/rules.ts` ルール・経済・投げ物の定数 / `src/net.ts` 通信の定数
   - `src/map.ts` マップの箱(WALLS / CRATES / 柱 / 梁)、設置場所、出現位置
   - `src/movement.ts` 移動(固定刻み `MOVE_DT`)/ `src/combat.ts` ぶれ・反動・弾の向き・ダメージ
@@ -15,7 +16,7 @@
   - `src/grenade.ts` 投げ物の動き・フラッシュの盲目・スモークの視線判定。ナイフと投げ物の数値は `config/weapons.ts` の `KNIFE` / `GRENADES`
   - 枠の番号:1 メイン、2 サブ、3 ナイフ、4 スモーク、5 フラッシュ。入力の `slot` は 9 が「直前の武器(Q)」
 - `server/` — Colyseus 0.18(`@colyseus/core` + `@colyseus/ws-transport`)。`tsx` で TS を直接実行
-  - `src/app.ts` サーバー定義(テストでも使う)。本番(`NODE_ENV=production` で client/dist がある)は画面も配り、`/health` に応える / `src/rooms/` ルームと状態(`@colyseus/schema` 5 のデコレーター)
+  - `src/app.ts` サーバー定義(テストでも使う)。本番(`NODE_ENV=production` で client/dist がある)は画面も配り、`/health` と `/tuning`(今の数値の上書き)に応える / `src/rooms/` ルームと状態(`@colyseus/schema` 5 のデコレーター)
   - `src/tuning.ts` tuning.json の読み直し(試合の始め)。適用は shared の `applyTuning`(`shared/src/tuning.ts`)
   - `players` は `@view()`。`MatchRoom.updateView` が `Match.visibleTo` で見えている人だけを各クライアントの StateView に入れる。クライアントの `room.state.players` に見えない敵はいない(テストで相手の状態を読むときは注意。人数は `round.humans` / `round.bots`)
   - `src/game/Match.ts` 試合の進行(待合室・ラウンド・経済・装置・武器の落とす/拾う・射撃とナイフの判定・投げ物)。Colyseus から切り離してあり、テストは直接 `tick()` を回す / `src/game/Bot.ts` Bot
@@ -25,10 +26,11 @@
   - `render.ts` 描画の土台 / `textures.ts` / `world.ts` 空・街・マップの見た目 / `viewmodel.ts` 手元の武器と腕(ナイフと投げ物のモデルは試作にないので新しく作った)
   - `audio.ts` の `at(pos, range, fn)` で、fn の中の音を位置つき(左右・距離)で鳴らす
   - `drones.ts` ドローンの体(他プレイヤーに流用)/ `others.ts` 他プレイヤーの表示と足音 / `props.ts` 床の武器・装置・爆発・投げ物・スモーク / `lobby.ts` 入口と待合室 / `fx.ts` 効果 / `audio.ts` 音 / `hud.ts` 画面表示(ラウンド表示を含む)/ `buy.ts` 購入画面
+  - `rules.ts` ルール画面(H キー)/ `rulebook.ts` その中身。数値は shared の定数から作り、手で書かない(`client/test/` でテスト)
   - `state.ts` 状態 / `input.ts` 入力 / `session.ts` 接続・予測・入力の送信(オフライン時は手元で計算)/ `weapon.ts` 射撃と動きの演出 / `main.ts` 起動と毎フレーム
   - 開発中(`npm run dev`)は `window.__nova` から状態を読める。`?render=0` で描画を止められる(自動テスト用)
 - `reference/nova-prototype.html` — 試作。見た目・武器モデル・演出・HUD は確定。分割して流用し、作り直さない
-- `e2e/run.mjs` — 往復200msの遅延を模擬したサーバーとクライアントを起動し、ヘッドレスブラウザ2つで Bot の補充・購入・予測・巻き戻し判定・ラウンド進行・設置と解除・武器の受け渡し・試合の最後まで・ナイフ・投げ物・待合室・観戦を確かめる(`e2e/duel-lib.mjs` は道具)
+- `e2e/run.mjs` — 往復200msの遅延を模擬したサーバーとクライアントを起動し、ヘッドレスブラウザ2つで Bot の補充・購入・予測・巻き戻し判定・ラウンド進行・設置と解除・武器の受け渡し・試合の最後まで・ナイフ・投げ物・待合室・Bot の強さ・ルール画面・観戦を確かめる(`e2e/duel-lib.mjs` は道具)
 
 ## コマンド
 

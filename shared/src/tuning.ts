@@ -5,6 +5,7 @@
  * 書ける項目は TUNABLE の表のとおり。数値だけを上書きでき、知らない項目や数値でない値は無視する。
  * 適用するたびに初期値へ戻してから上書きするので、ファイルから消した項目は初期値に戻る。
  */
+import { BOT_LEVELS } from '../config/bots.ts';
 import { GRENADES, KNIFE, WEAPONS } from '../config/weapons.ts';
 import { SPEED } from './movement.ts';
 import { DEVICE, ECONOMY, MATCH, PLAYER, ROUND_TIME, SHOP, UTILITY } from './rules.ts';
@@ -24,6 +25,7 @@ const TUNABLE: Record<string, Obj> = {
   utility: UTILITY as unknown as Obj,
   speed: SPEED as unknown as Obj,
   device: DEVICE as unknown as Obj,
+  bots: BOT_LEVELS as unknown as Obj,
 };
 
 /** 上書きしてはいけない項目(壊れるもの) */

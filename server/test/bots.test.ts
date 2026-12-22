@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import { BOT_LEVEL_IDS, MOVE_DT, equipWeapon, mulberry32, type BotLevel } from '@nova/shared';
+import { BotBrain } from '../src/game/Bot.ts';
+import { Match } from '../src/game/Match.ts';
+import { MatchState } from '../src/rooms/MatchState.ts';
+
+/**
+ * 射撃の試験:Bot 1人が、15m 先で横に往復する倒れない相手を3秒撃つ。
+ * 最初の1発までの時間と命中率を、決まった種で何回も測って平均する。
+ */
+function shootingTest(level: BotLevel, tries = 40) {
+  let shots = 0;
+  let hits = 0;
+  let firstShot = 0;
+  let firstHit = 0;
+  for (let seed = 1; seed <= tries; seed++) {
+    const state = new MatchState();
+    let shotAt = -1;
+    let hitAt = -1;
+    let t = 0;
+    const m = new Match(
+      state,
+      { teamSize: 2, rng: mulberry32(seed), botLevel: level },
+      {
+        shot: () => {
+          shots++;
+          if (shotAt < 0) shotAt = t;
+        },
+        hit: () => {
+          hits++;
+          if (hitAt < 0) hitAt = t;
+        },
+      },
+    );
+    m.botsDisabled = true;
+    const bot = m.addHuman('bot', 'BOT');
+    const dummy = m.addHuman('dummy', 'D');
+    m.startMatch();
+    state.round.phase = 'combat';
+    state.round.timeLeft = 90;
+    // 中央の通路の、間に何もない2点
+    Object.assign(bot, { x: 0, z: 18, yaw: 0 });
+    equipWeapon(bot, 'rifle');
+    bot.swapT = 0;
+    const brain = new BotBrain('bot', m);
+    brain.onRoundStart();
+    for (; t < 3; t += MOVE_DT) {
+      Object.assign(dummy, { x: Math.sin(t * 2) * 1.5, z: 3, hp: 100, armor: 0, alive: true });
+      bot.ammo1 = 25;
+      m.applyInput('bot', brain.think(MOVE_DT), MOVE_DT);
+      m.tick(MOVE_DT);
+    }
+    firstShot += shotAt < 0 ? 3 : shotAt;
+    firstHit += hitAt < 0 ? 3 : hitAt;
+  }
+  return { rate: hits / shots, firstShot: firstShot / tries, firstHit: firstHit / tries };
+}
+
+describe('Bot の強さ', () => {
+  it('強い段階ほど命中率が高く、最初の1発と最初の命中が早い', () => {
+    const r = Object.fromEntries(BOT_LEVEL_IDS.map((l) => [l, shootingTest(l)])) as Record<
+      BotLevel,
+      ReturnType<typeof shootingTest>
+    >;
+    for (const l of BOT_LEVEL_IDS)
+      console.log(
+        `${l}: 命中率 ${(r[l].rate * 100).toFixed(0)}%、最初の1発 ${r[l].firstShot.toFixed(2)}秒、最初の命中 ${r[l].firstHit.toFixed(2)}秒`,
+      );
+    expect(r.normal.rate).toBeGreaterThan(r.easy.rate + 0.05);
+    expect(r.hard.rate).toBeGreaterThan(r.normal.rate + 0.05);
+    expect(r.normal.firstShot).toBeLessThan(r.easy.firstShot - 0.1);
+    expect(r.hard.firstShot).toBeLessThan(r.normal.firstShot - 0.1);
+    expect(r.normal.firstHit).toBeLessThan(r.easy.firstHit);
+    expect(r.hard.firstHit).toBeLessThan(r.normal.firstHit);
+  });
+
+  it.each(BOT_LEVEL_IDS.flatMap((l) => [1, 2].map((s) => [l, s] as const)))(
+    '%s の Bot だけの試合が最後まで終わる(種 %i)',
+    (level, seed) => {
+      const state = new MatchState();
+      let kills = 0;
+      const m = new Match(state, { rng: mulberry32(seed), botLevel: level }, { kill: () => kills++ });
+      m.startMatch();
+      for (let t = 0; t < (30 * 60) / MOVE_DT && state.round.phase !== 'matchEnd'; t++) m.tick(MOVE_DT);
+      expect(state.round.phase).toBe('matchEnd');
+      expect(Math.max(state.round.score0, state.round.score1)).toBe(5);
+      expect(kills).toBeGreaterThan(5);
+    },
+  );
+
+  it.each(BOT_LEVEL_IDS)('%s の Bot は、通過点のまわりを回り続けずに設置場所の近くまで進む', (level) => {
+    for (let seed = 1; seed <= 5; seed++) {
+      const state = new MatchState();
+      const m = new Match(state, { rng: mulberry32(seed), botLevel: level });
+      m.startMatch();
+      // 防衛側は動かさず、見えない高さに置いて、攻撃側の動きだけを見る
+      for (const [sid, p] of state.players)
+        if (p.team === 'defense') {
+          m['bots'].delete(sid);
+          p.y = 200;
+        }
+      state.round.phase = 'combat';
+      state.round.timeLeft = 90;
+      for (let t = 0; t < 25; t += MOVE_DT) m.tick(MOVE_DT);
+      for (const p of state.players.values())
+        if (p.team === 'attack') expect(p.z, `種${seed} ${p.name}`).toBeLessThan(0);
+      expect(state.device.status).toBe('planted');
+    }
+  });
+
+  it('待合室で、部屋を作った人だけが選べる。始まったら変えられない', () => {
+    const state = new MatchState();
+    const m = new Match(state, { teamSize: 2, rng: mulberry32(1), lobby: true });
+    m.addHuman('a', 'A');
+    m.addHuman('b', 'B');
+    expect(state.botLevel).toBe('normal');
+    expect(m.chooseBotLevel('b', 'hard')).toBe(false);
+    expect(m.chooseBotLevel('a', 'nope')).toBe(false);
+    expect(m.chooseBotLevel('a', 'hard')).toBe(true);
+    expect(state.botLevel).toBe('hard');
+    m.startFromLobby('a');
+    expect(m.chooseBotLevel('a', 'easy')).toBe(false);
+    expect(state.botLevel).toBe('hard');
+  });
+});

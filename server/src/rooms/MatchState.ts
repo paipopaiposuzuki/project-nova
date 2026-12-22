@@ -1,5 +1,5 @@
 import { MapSchema, Schema, type, view } from '@colyseus/schema';
-import type { PlayerSimState } from '@nova/shared';
+import { DEFAULT_BOT_LEVEL, type BotLevel, type PlayerSimState } from '@nova/shared';
 
 export type Team = 'attack' | 'defense';
 
@@ -129,6 +129,8 @@ export class MatchState extends Schema {
   @type('string') host = '';
   /** 友達と遊ぶ部屋(待合室で集まってから始める)か */
   @type('boolean') lobby = false;
+  /** Bot の強さ('easy' | 'normal' | 'hard')。待合室では部屋を作った人が選ぶ */
+  @type('string') botLevel: BotLevel = DEFAULT_BOT_LEVEL;
   @type({ map: GrenadeState }) grenades = new MapSchema<GrenadeState>();
   /**
    * プレイヤー。@view() なので、各クライアントには StateView に入れた人だけが届く

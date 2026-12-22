@@ -12,6 +12,7 @@ import {
   STEP_HEAR_RANGE,
   type PlayerCommand,
   type ShopItem,
+  toBotLevel,
 } from '@nova/shared';
 import { networkInterfaces } from 'node:os';
 import { Match, type SeenFn } from '../game/Match.ts';
@@ -25,6 +26,8 @@ export interface JoinOptions {
 export interface CreateOptions {
   /** 1チームの人数(2 か 3) */
   size?: number;
+  /** Bot の強さ('easy' | 'normal' | 'hard'。なければ「ふつう」) */
+  botLevel?: string;
   /** 友達と遊ぶ部屋:マッチメイキングに出さず(URL を知っている人だけ入れる)、待合室で集まってから始める */
   private?: boolean;
 }
@@ -66,7 +69,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     if (lobby) void this.setPrivate(true);
     this.match = new Match(
       this.state,
-      { teamSize, lobby },
+      { teamSize, lobby, botLevel: toBotLevel(options.botLevel) },
       {
         shot: (m) => this.broadcast('shot', m, { except: this.clients.getById(m.id) }),
         hit: (sid, m) => this.clients.getById(sid)?.send('hit', m),
@@ -90,6 +93,9 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     this.onMessage('team', (client: Client, msg: { group: number }) => {
       if (msg?.group === 0 || msg?.group === 1) this.match.chooseTeam(client.sessionId, msg.group);
     });
+    this.onMessage('botLevel', (client: Client, msg: { level: string }) =>
+      this.match.chooseBotLevel(client.sessionId, msg?.level),
+    );
     this.onMessage('start', (client: Client) => this.match.startFromLobby(client.sessionId));
     this.setFixedTimestep((ctx) => this.tick(ctx.dt), SIM_RATE);
     this.onMessage('buy', (client: Client, msg: BuyMsg) => {

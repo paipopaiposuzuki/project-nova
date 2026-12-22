@@ -1,4 +1,5 @@
 export * from '../config/weapons.ts';
+export * from '../config/bots.ts';
 export * from './rules.ts';
 export * from './net.ts';
 export * from './math.ts';

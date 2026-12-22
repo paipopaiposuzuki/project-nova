@@ -3,10 +3,12 @@
  * ここにあるのは視点・入力・演出用の値。
  */
 import {
+  DEFAULT_BOT_LEVEL,
   WEAPONS,
   createMoveState,
   initWeapons,
   weaponAt,
+  type BotLevel,
   type PlayerSimState,
   type WeaponDef,
   type WeaponId,
@@ -84,6 +86,8 @@ export const world = {
   lan: [] as string[],
   /** 自分のチーム(0 / 1) */
   group: 0,
+  /** 部屋の Bot の強さ */
+  botLevel: DEFAULT_BOT_LEVEL as BotLevel,
   round: null as RoundView | null,
   device: null as DeviceView | null,
   drops: new Map<string, DropView>(),
@@ -92,6 +96,7 @@ export const world = {
 export const G = {
   locked: false,
   buyOpen: false,
+  rulesOpen: false,
   started: false,
   mouseDown: false,
   keys: {} as Record<string, boolean>,

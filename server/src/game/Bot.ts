@@ -2,9 +2,10 @@
  * Bot:足りない人数を埋める簡単な相手。人と同じ PlayerCommand を毎刻み作り、サーバーの判定をそのまま使う。
  * - 攻撃側:決めた設置場所へ通路を通って向かい、装置を持った Bot が設置する。設置後は装置の近くを守る
  * - 防衛側:設置場所や中央を守り、設置されたらいちばん近い Bot が解除しに行く
- * - 見えた敵には、反応の遅れ(0.35〜0.65秒)と照準のずれをつけて撃つ
+ * - 見えた敵には、反応の遅れと照準のずれをつけて撃つ。強さの数値は shared/config/bots.ts(3段階)
  */
 import {
+  BOT_LEVELS,
   BULLET_BOXES,
   DEVICE,
   NAV_NODES,
@@ -24,9 +25,9 @@ import {
 import type { PlayerState } from '../rooms/MatchState.ts';
 import type { Match } from './Match.ts';
 
-const TURN_SPEED = 7; // rad/s
-const SIGHT = 45; // m
-const FOV = (110 * Math.PI) / 180;
+const RAD = Math.PI / 180;
+/** 横に動いてから止まるまでの時間。撃つ少し前に止まる */
+const STOP_TIME = 0.15;
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -46,6 +47,7 @@ export class BotBrain {
   private stuckFrom = { x: 0, z: 0 };
   private unstuckT = 0;
   private strafeDir = 1;
+  private sideT = 0;
   private buyAt = 0;
   private bought = false;
   private avoid: NavId[] = [];
@@ -59,6 +61,10 @@ export class BotBrain {
 
   private get me(): PlayerState {
     return this.match.player(this.sid)!;
+  }
+  /** 今の部屋の強さの数値 */
+  private get lv() {
+    return BOT_LEVELS[this.match.state.botLevel];
   }
   private rnd() {
     return this.match.rng();
@@ -113,7 +119,7 @@ export class BotBrain {
 
   private turnTo(yaw: number, pitch: number, dt: number) {
     const dy = wrap(yaw - this.yaw);
-    const step = TURN_SPEED * dt;
+    const step = this.lv.turnSpeed * RAD * dt;
     this.yaw += Math.max(-step, Math.min(step, dy));
     this.pitch += Math.max(-step, Math.min(step, pitch - this.pitch));
   }
@@ -122,16 +128,17 @@ export class BotBrain {
 
   private buy() {
     const p = this.me;
+    const lv = this.lv;
     const tryBuy = (item: ShopItem) => this.match.buy(this.sid, item);
     if (p.w1 < 0) {
-      if (p.money >= 4700 + 1000 && this.rnd() < 0.2) tryBuy('sniper');
-      else if (p.money >= 2900) tryBuy('rifle');
-      else if (p.money >= 1600) tryBuy('smg');
-      else if (p.money >= 1100 && this.rnd() < 0.4) tryBuy('shotgun');
+      if (p.money >= 4700 + 1000 && this.rnd() < lv.sniperChance) tryBuy('sniper');
+      else if (p.money >= lv.rifleMoney) tryBuy('rifle');
+      else if (p.money >= lv.smgMoney) tryBuy('smg');
+      else if (p.money >= 1100 && this.rnd() < lv.shotgunChance) tryBuy('shotgun');
     }
-    if (p.armor < 50 && p.money >= 1000) tryBuy('fullArmor');
+    if (p.armor < 50 && p.money >= lv.fullArmorMoney) tryBuy('fullArmor');
     else if (p.armor < 25 && p.money >= 400) tryBuy('lightArmor');
-    if (p.w1 < 0 && weaponAt(p.w2) === 'classic' && p.money >= 400) tryBuy('sheriff');
+    if (p.w1 < 0 && weaponAt(p.w2) === 'classic' && p.money >= lv.sheriffMoney) tryBuy('sheriff');
   }
 
   /* ---------------- 敵を見つけて撃つ ---------------- */
@@ -144,7 +151,7 @@ export class BotBrain {
     const ty = t.y + 1.0 - 0.25 * t.cr - e.y;
     const tz = t.z - e.z;
     const dist = Math.hypot(tx, ty, tz);
-    if (dist > SIGHT) return false;
+    if (dist > this.lv.sight) return false;
     const d = { x: tx / dist, y: ty / dist, z: tz / dist };
     const hit = raycastBoxes(e, d, BULLET_BOXES, dist);
     if (hit && hit.t < dist - 0.2) return false;
@@ -172,7 +179,7 @@ export class BotBrain {
       const dist = Math.hypot(o.x - me.x, o.z - me.z);
       const look = Math.abs(wrap(Math.atan2(-(o.x - me.x), -(o.z - me.z)) - this.yaw));
       // 視野の外の敵は、撃たれたときだけ気づく
-      if (look > FOV / 2 && this.hurtBy !== id) continue;
+      if (look > (this.lv.fov * RAD) / 2 && this.hurtBy !== id) continue;
       if (dist < bd && this.canSee(o)) {
         bd = dist;
         best = [id, o];
@@ -182,25 +189,29 @@ export class BotBrain {
     this.target = best[0];
     this.hurtBy = null;
     this.lostT = 0;
-    this.reactT = 0.35 + this.rnd() * 0.3;
-    this.errYaw = (this.rnd() - 0.5) * 0.24;
-    this.errPitch = (this.rnd() - 0.5) * 0.12;
+    this.reactT = this.lv.reactMin + this.rnd() * this.lv.reactRange;
+    this.errYaw = (this.rnd() - 0.5) * 2 * this.lv.errYaw * RAD;
+    this.errPitch = (this.rnd() - 0.5) * 2 * this.lv.errPitch * RAD;
     this.burstT = 0;
     return best[1];
   }
 
   private engage(t: PlayerState, c: PlayerCommand, dt: number) {
+    const lv = this.lv;
     const e = this.match.eyeOf(this.me);
     const tx = t.x - e.x;
     const ty = t.y + 1.0 - 0.25 * t.cr - e.y;
     const tz = t.z - e.z;
     const dist = Math.hypot(tx, tz);
     // 照準のずれは時間とともに小さくなる
-    const k = Math.exp(-dt * 3.5);
+    const k = Math.exp(-dt * lv.errDecay);
     this.errYaw *= k;
     this.errPitch *= k;
-    const yaw = Math.atan2(-tx, -tz) + this.errYaw + (this.rnd() - 0.5) * 0.01;
-    const pitch = Math.atan2(ty, dist) + this.errPitch;
+    // 反動で上がったぶんを戻す(強い段階だけ)
+    const back = lv.recoilControl;
+    const yaw =
+      Math.atan2(-tx, -tz) + this.errYaw + (this.rnd() - 0.5) * 2 * lv.jitter * RAD - back * this.me.recY;
+    const pitch = Math.atan2(ty, dist) + this.errPitch - back * this.me.recP;
     this.turnTo(yaw, pitch, dt);
     this.reactT -= dt;
     const w = heldWeapon(this.me);
@@ -214,9 +225,9 @@ export class BotBrain {
     let fire = false;
     if (this.reactT <= 0 && onTarget) {
       if (w.auto) {
-        // 指切り:0.3秒撃って0.25秒止める
-        this.burstT = (this.burstT + dt) % 0.55;
-        fire = this.burstT < 0.3;
+        // 指切り:少し撃って少し止める
+        this.burstT = (this.burstT + dt) % Math.max(0.01, lv.burstOn + lv.burstOff);
+        fire = this.burstT < lv.burstOn;
       } else fire = !this.lastFire;
     }
     // 引き金を離さないと次が撃てない武器のため、交互に押す
@@ -224,6 +235,26 @@ export class BotBrain {
     c.fire = fire;
     // 遠い相手にスナイパー以外はしゃがんで撃つ
     c.crouch = dist > 18 && !w.scope;
+    this.sidestep(c, dt, w.auto);
+  }
+
+  /** 撃ち合いの横の動き:撃ちながら歩く(やさしい)/ 撃っていない間だけ動く(つよい)/ 動かない(ふつう) */
+  private sidestep(c: PlayerCommand, dt: number, auto: boolean) {
+    const lv = this.lv;
+    if (!lv.moveWhileFiring && !lv.dodge) return;
+    this.sideT -= dt;
+    if (this.sideT <= 0) {
+      this.sideT = 0.4 + this.rnd() * 0.5;
+      this.strafeDir = this.rnd() < 0.5 ? -1 : 1;
+    }
+    // 次に撃つまでの時間:反応待ち・指切りの休み・単発武器の待ち時間のうち長いもの
+    const rest = auto && this.burstT >= lv.burstOn ? lv.burstOn + lv.burstOff - this.burstT : 0;
+    const wait = Math.max(this.reactT, rest, this.me.fireCd);
+    if (lv.moveWhileFiring || wait > STOP_TIME) {
+      c.strafe = this.strafeDir;
+      c.crouch = false;
+      c.walk = !!lv.moveWhileFiring;
+    }
   }
 
   /* ---------------- 移動 ---------------- */
@@ -316,8 +347,10 @@ export class BotBrain {
         break;
       }
     }
-    this.turnTo(Math.atan2(-(tx - me.x), -(tz - me.z)), 0, dt);
-    c.forward = 1;
+    const heading = Math.atan2(-(tx - me.x), -(tz - me.z));
+    this.turnTo(heading, 0, dt);
+    // 向きが大きくずれている間は進まない(進みながら曲がると、通過点のまわりを回り続けることがある)
+    c.forward = Math.abs(wrap(heading - this.yaw)) < 0.6 ? 1 : 0;
     // 引っかかったら横に動いて跳ぶ
     this.stuckT += dt;
     if (this.stuckT > 1) {
