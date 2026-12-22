@@ -90,7 +90,7 @@ function renderCards() {
         const w = WEAPONS[k];
         const eq = (w.slot === 1 ? s.w1 : s.w2) === WEAPON_IDS.indexOf(k);
         const bars: [string, number][] = [
-          ['威力', (w.body * (w.pellets || 1)) / 150],
+          ['威力', (w.body * (w.pellets || 1)) / 120],
           ['連射', w.rate / 13],
           ['精度', 1 - w.spread / 0.09],
         ];

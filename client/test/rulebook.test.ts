@@ -62,11 +62,11 @@ describe('ルール画面の中身', () => {
     expect(text()).toContain('"+1,900"');
   });
   it('倒すまでの発数は、体力・ダメージ・アーマーから計算する', () => {
-    expect(shotsToKill(WEAPONS.rifle, 0)).toBe(3);
-    expect(shotsToKill(WEAPONS.rifle, 50)).toBe(4);
-    expect(shotsToKill(WEAPONS.sniper, 50)).toBe(1);
-    applyTuning({ player: { maxHp: 150 } });
+    expect(shotsToKill(WEAPONS.rifle, 0)).toBe(4);
     expect(shotsToKill(WEAPONS.rifle, 50)).toBe(6);
+    expect(shotsToKill(WEAPONS.sniper, 50)).toBe(2);
+    applyTuning({ player: { maxHp: 150 } });
+    expect(shotsToKill(WEAPONS.rifle, 50)).toBe(8);
     expect(shotsToKill({ body: 0 }, 0)).toBe(Infinity);
     expect(tuningDefaults().player).toMatchObject({ maxHp: 100 });
   });

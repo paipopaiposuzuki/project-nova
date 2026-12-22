@@ -39,13 +39,13 @@ function shootingTest(level: BotLevel, tries = 40) {
     state.round.phase = 'combat';
     state.round.timeLeft = 90;
     // 中央の通路の、間に何もない2点
-    Object.assign(bot, { x: 0, z: 18, yaw: 0 });
+    Object.assign(bot, { x: 0, z: 6, yaw: 0 });
     equipWeapon(bot, 'rifle');
     bot.swapT = 0;
     const brain = new BotBrain('bot', m);
     brain.onRoundStart();
     for (; t < 3; t += MOVE_DT) {
-      Object.assign(dummy, { x: Math.sin(t * 2) * 1.5, z: 3, hp: 100, armor: 0, alive: true });
+      Object.assign(dummy, { x: Math.sin(t * 2) * 1.5, z: -9, hp: 100, armor: 0, alive: true });
       bot.ammo1 = 25;
       m.applyInput('bot', brain.think(MOVE_DT), MOVE_DT);
       m.tick(MOVE_DT);

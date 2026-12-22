@@ -33,8 +33,8 @@ describe('MatchRoom の撃ち合い', () => {
     a.send('debug:nobots');
     a.send('debug:skip');
     await room.waitForNextPatch();
-    a.send('debug:teleport', { x: 0, z: 18 });
-    b.send('debug:teleport', { x: 0, z: 8 });
+    a.send('debug:teleport', { x: 0, z: 5 });
+    b.send('debug:teleport', { x: 0, z: -5 });
     await room.waitForNextPatch();
     expect(room.state.round.phase).toBe('combat');
     const input = a.input({ mode: 'reliable' });
@@ -62,8 +62,8 @@ describe('MatchRoom の撃ち合い', () => {
     a.send('debug:skip');
     await room.waitForNextPatch();
     // 東の内壁(x=6〜14, z=-2〜20)をはさむ
-    a.send('debug:teleport', { x: 2, z: 10 });
-    b.send('debug:teleport', { x: 18, z: 10 });
+    a.send('debug:teleport', { x: 2, z: 5 });
+    b.send('debug:teleport', { x: 18, z: 5 });
     await wait(400);
     expect(room.state.round.phase).toBe('combat');
     expect(a.state.players.has(b.sessionId)).toBe(false);

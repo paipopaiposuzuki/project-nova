@@ -123,8 +123,9 @@ try {
   await skipTo(a, 'combat');
 
   // 3. 予測
-  await teleport(a, 0, 18);
-  await teleport(b, 0, 8);
+  // 中央の通路の、壁と壁の間の開けた所を使う
+  await teleport(a, 0, 0);
+  await teleport(b, 0, -9);
   await a.waitForTimeout(1500);
   const rtt = Number(await a.textContent('#rtt'));
   const z0 = await a.evaluate(() => window.__nova.self.view.z);
@@ -148,8 +149,8 @@ try {
   );
 
   // 4. 動く相手(巻き戻し判定)
-  await teleport(a, 0, 18);
-  await teleport(b, 0, 8);
+  await teleport(a, 0, 5.5);
+  await teleport(b, 0, -3.5);
   await a.waitForTimeout(800);
   await startAiming(a, idb);
   let stop = false;
@@ -210,7 +211,7 @@ try {
   await a.waitForTimeout(600);
 
   // 4d. 壁の向こうの敵は送られない。足音は聞こえる
-  await teleport(a, 2, 10);
+  await teleport(a, 2, 5);
   await teleport(b, 18, 10);
   await a.waitForTimeout(1200);
   const hidden = await a.evaluate((id) => !window.__nova.debug.room.state.players.has(id), idb);
@@ -220,7 +221,7 @@ try {
   await b.keyboard.up('KeyW');
   await a.waitForTimeout(400);
   const steps = (await a.evaluate(() => window.__nova.debug.stepCount.n)) - steps0;
-  await teleport(b, 2, 0);
+  await teleport(b, 2, -2);
   await a.waitForTimeout(1200);
   const shownAgain = await a.evaluate((id) => window.__nova.debug.room.state.players.has(id), idb);
   check(
@@ -228,8 +229,8 @@ try {
     hidden && steps > 0 && shownAgain,
     `隠れている間 ${hidden}、足音 ${steps}回、見えると ${shownAgain}`,
   );
-  await teleport(a, 0, 18);
-  await teleport(b, 0, 8);
+  await teleport(a, 0, 5.5);
+  await teleport(b, 0, -3.5);
   await a.waitForTimeout(1000);
 
   // 5. 倒す → ラウンド終了 → 次のラウンド
@@ -279,8 +280,8 @@ try {
     [4, 5].map((i) => document.getElementById('sl' + i).textContent).join(' / '),
   );
   await skipTo(a, 'combat');
-  await teleport(a, 0, 18);
-  await teleport(b, 0, -6);
+  await teleport(a, 0, 6);
+  await teleport(b, 0, -10);
   await a.waitForTimeout(1200);
   // b は南(a の方)を向く
   await b.evaluate(() => (window.__nova.player.yaw = Math.PI));
@@ -291,7 +292,8 @@ try {
     n.G.pend.slot = 5;
   });
   await a.waitForTimeout(1000);
-  await a.evaluate(() => (window.__nova.G.pend.fire = true));
+  // 近くへ投げる(b の手前で炸裂させる)
+  await a.evaluate(() => (window.__nova.G.pend.scope = true));
   await b.waitForFunction(() => window.__nova.self.blind > 0.5, null, { timeout: 6000 }).catch(() => {});
   const blind = await b.evaluate(() => ({
     t: window.__nova.self.blind,
@@ -355,8 +357,8 @@ try {
   // 7. 武器を捨てる・拾う
   await skipTo(a, 'buy');
   await skipTo(a, 'combat');
-  await teleport(a, 0, 10);
-  await teleport(b, 0, 7);
+  await teleport(a, 0, 3);
+  await teleport(b, 0, 0);
   await a.waitForTimeout(1000);
   await a.evaluate(() => {
     window.__nova.G.pend.slot = 1;

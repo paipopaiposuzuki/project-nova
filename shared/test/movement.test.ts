@@ -84,8 +84,8 @@ describe('stepMove', () => {
     expect(s.y).toBe(1);
     expect(s.ground).toBe(true);
   });
-  it('攻撃側の出現位置からまっすぐ走ると、通路の梁を越えて中央まで行ける', () => {
-    const s = createMoveState(0, 0, 26);
+  it('攻撃側の出現位置からまっすぐ走ると、通路の梁をくぐり、中央の壁のすきまを抜けられる', () => {
+    const s = createMoveState(3.7, 0, 26);
     run(s, { forward: 1 }, 3, SOLIDS);
     expect(s.z).toBeLessThan(10);
   });

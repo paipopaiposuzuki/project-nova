@@ -5,10 +5,10 @@
 ## 構成
 
 - `shared/` — サーバーとクライアントの共通コード(TypeScript のまま読み込む。ビルドなし)
-  - `config/weapons.ts` 武器の数値(試作の `const W` と同じ)
+  - `config/weapons.ts` 武器の数値(試作の `const W` をもとに、ダメージだけ下げてある)
   - `config/bots.ts` Bot の強さ3段階の数値(`tuning.json` の `bots` で上書きできる)
   - `src/rules.ts` ルール・経済・投げ物の定数 / `src/net.ts` 通信の定数
-  - `src/map.ts` マップの箱(WALLS / CRATES / 柱 / 梁)、設置場所、出現位置
+  - `src/map.ts` マップの箱(WALLS / CRATES / 柱 / 梁)、設置場所、出現位置。壁を動かしたら `nav.ts` と `test/spawnsight.test.ts`(出現位置どうしが見えないこと)も確かめる
   - `src/movement.ts` 移動(固定刻み `MOVE_DT`)/ `src/combat.ts` ぶれ・反動・弾の向き・ダメージ
   - `src/collision.ts` 箱の重なりとレイキャスト / `src/hitbox.ts` 体の当たり形状
   - `src/playersim.ts` 1刻みの計算(移動+武器、`stepPlayer`)と入力の形 / `src/shots.ts` 弾の当たり先 / `src/rng.ts` 種つき乱数

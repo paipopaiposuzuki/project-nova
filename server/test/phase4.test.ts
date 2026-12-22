@@ -38,8 +38,8 @@ describe('ナイフ', () => {
   it('遠い相手には届かない', () => {
     const { a, b, step, toCombat } = setup();
     toCombat();
-    Object.assign(a, { x: 0, z: 10 });
-    Object.assign(b, { x: 0, z: 6 });
+    Object.assign(a, { x: 0, z: 4 });
+    Object.assign(b, { x: 0, z: 0 });
     step('a', { slot: 3 });
     step('a', {}, 30);
     step('a', { fire: true, yaw: 0 }, 40);
@@ -79,11 +79,11 @@ describe('投げ物', () => {
     a.nFlash = 1;
     toCombat();
     // a(攻撃側、北を向く)が前へ投げる。b(防衛側)は a の方(南)を向いている
-    Object.assign(a, { x: 0, z: 18 });
-    Object.assign(b, { x: 0, z: -6, yaw: Math.PI });
+    Object.assign(a, { x: 0, z: 6 });
+    Object.assign(b, { x: 0, z: -10, yaw: Math.PI });
     step('a', { slot: 5 });
     step('a', {}, 30);
-    step('a', { fire: true, yaw: 0, pitch: 0.1 });
+    step('a', { scope: true, yaw: 0, pitch: 0.1 }); // 近くへ
     for (let i = 0; i < 1.05 / MOVE_DT; i++) m.tick(MOVE_DT);
     expect(state.grenades.size).toBe(0);
     expect(b.blind).toBeGreaterThan(1);
@@ -133,15 +133,15 @@ describe('見えている相手', () => {
   it('壁の向こうの敵は見えず、スモークの向こうも見えない。味方と自分はいつも見える', () => {
     const { state, m, a, b, toCombat } = setup();
     toCombat();
-    Object.assign(a, { x: 2, z: 10 });
-    Object.assign(b, { x: 18, z: 10 });
+    Object.assign(a, { x: 2, z: 6 });
+    Object.assign(b, { x: 18, z: 6 });
     expect(m.visibleTo('a').has('b')).toBe(false);
     expect(m.visibleTo('a').has('a')).toBe(true);
     Object.assign(b, { x: 2, z: -2 });
     expect(m.visibleTo('a').has('b')).toBe(true);
     // 間にスモーク
     const g = new GrenadeState();
-    Object.assign(g, { kind: 'smoke', state: 'smoke', x: 2, y: 0.1, z: 4, left: 10 });
+    Object.assign(g, { kind: 'smoke', state: 'smoke', x: 2, y: 0.1, z: 2, left: 10 });
     state.grenades.set('s', g);
     // 見えなくなっても少しの間(0.4秒)は送る
     expect(m.visibleTo('a').has('b')).toBe(true);
@@ -150,8 +150,8 @@ describe('見えている相手', () => {
   });
   it('ラウンドの終わりは全員見える', () => {
     const { state, m, a, b } = setup();
-    Object.assign(a, { x: 2, z: 10 });
-    Object.assign(b, { x: 18, z: 10 });
+    Object.assign(a, { x: 2, z: 6 });
+    Object.assign(b, { x: 18, z: 6 });
     state.round.phase = 'end';
     expect(m.visibleTo('a').has('b')).toBe(true);
   });

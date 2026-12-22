@@ -59,16 +59,16 @@ describe('spreadFor', () => {
 
 describe('damageFor', () => {
   it('頭と胴', () => {
-    expect(damageFor(WEAPONS.rifle, 'head', 10)).toBe(156);
-    expect(damageFor(WEAPONS.rifle, 'body', 10)).toBe(39);
+    expect(damageFor(WEAPONS.rifle, 'head', 10)).toBe(80);
+    expect(damageFor(WEAPONS.rifle, 'body', 10)).toBe(26);
   });
   it('ショットガンは9mを超えると0.6倍', () => {
-    expect(damageFor(WEAPONS.shotgun, 'body', 9)).toBe(22);
-    expect(damageFor(WEAPONS.shotgun, 'body', 9.1)).toBe(13);
-    expect(damageFor(WEAPONS.shotgun, 'head', 12)).toBe(20);
+    expect(damageFor(WEAPONS.shotgun, 'body', 9)).toBe(15);
+    expect(damageFor(WEAPONS.shotgun, 'body', 9.1)).toBe(9);
+    expect(damageFor(WEAPONS.shotgun, 'head', 12)).toBe(13);
   });
   it('ライフル以外は距離で減らない', () => {
-    expect(damageFor(WEAPONS.sniper, 'body', 50)).toBe(150);
+    expect(damageFor(WEAPONS.sniper, 'body', 50)).toBe(120);
   });
 });
 

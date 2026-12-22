@@ -44,13 +44,14 @@ describe('投げ物の動き', () => {
 });
 
 describe('フラッシュ', () => {
-  const eye = { x: 0, y: 1.6, z: 10 };
+  // 中央の通路の、壁と壁の間の開けた所
+  const eye = { x: 0, y: 1.6, z: 6 };
   it('正面で炸裂すると2秒、真後ろなら0', () => {
-    expect(flashBlindness(eye, { x: 0, y: 0, z: -1 }, { x: 0, y: 1.6, z: 5 })).toBeCloseTo(2);
-    expect(flashBlindness(eye, { x: 0, y: 0, z: 1 }, { x: 0, y: 1.6, z: 5 })).toBe(0);
+    expect(flashBlindness(eye, { x: 0, y: 0, z: -1 }, { x: 0, y: 1.6, z: 1 })).toBeCloseTo(2);
+    expect(flashBlindness(eye, { x: 0, y: 0, z: 1 }, { x: 0, y: 1.6, z: 1 })).toBe(0);
   });
   it('横を向いていると短い', () => {
-    const t = flashBlindness(eye, { x: 1, y: 0, z: 0 }, { x: 0, y: 1.6, z: 5 });
+    const t = flashBlindness(eye, { x: 1, y: 0, z: 0 }, { x: 0, y: 1.6, z: 1 });
     expect(t).toBeGreaterThan(0.2);
     expect(t).toBeLessThan(1);
   });
@@ -59,9 +60,10 @@ describe('フラッシュ', () => {
     expect(flashBlindness({ x: 4, y: 1.6, z: 10 }, { x: 1, y: 0, z: 0 }, { x: 16, y: 1.6, z: 10 })).toBe(0);
   });
   it('遠いと弱まる', () => {
-    expect(
-      flashBlindness({ x: 0, y: 1.6, z: 28 }, { x: 0, y: 0, z: -1 }, { x: 0, y: 1.6, z: -2 }),
-    ).toBeLessThan(2);
+    // 南の端を東西に25m
+    const t = flashBlindness({ x: -20, y: 1.6, z: 28 }, { x: 1, y: 0, z: 0 }, { x: 5, y: 1.6, z: 28 });
+    expect(t).toBeGreaterThan(0);
+    expect(t).toBeLessThan(2);
   });
 });
 
