@@ -1,5 +1,5 @@
 /**
- * 他プレイヤーの表示。体は訓練ドローンを流用し、チーム色で塗る(攻撃側シアン系、防衛側マゼンタ系)。
+ * 他プレイヤーの表示。体は訓練ドローンを流用し、攻守に関係なく敵は黄(明るい輪郭つき)、味方はシアン系で塗る。
  * 敵の目と光は試作どおりオレンジ、味方の目はシアン。位置は約100ms遅らせて補間した値。
  */
 import * as THREE from 'three';
@@ -39,6 +39,7 @@ interface Remote {
   stepD: number;
   armor: THREE.MeshStandardMaterial;
   eye: THREE.MeshBasicMaterial;
+  outlines: THREE.Mesh[];
   team: string;
   wasAlive: boolean;
   spawn: number;
@@ -47,9 +48,9 @@ interface Remote {
   yaw: number;
 }
 
-const TEAM_ARMOR = { attack: 0x2f8fa8, defense: 0xa8327f } as const;
-/** チーム色のほのかな光(暗い場所でも色で見分けられるように) */
-const TEAM_GLOW = { attack: 0x1fb8d8, defense: 0xd8289a } as const;
+/** 体の色と、ほのかな光(暗い場所でも色で見分けられるように) */
+const ENEMY = { armor: 0xffd21f, glow: 0xffd21f, intensity: 0.6 } as const;
+const ALLY = { armor: 0x2f8fa8, glow: 0x1fb8d8, intensity: 0.35 } as const;
 const ENEMY_EYE = HDR(4, 1.3, 0.25);
 const ALLY_EYE = HDR(0.3, 2.4, 3.2);
 
@@ -57,18 +58,20 @@ const remotes = new Map<string, Remote>();
 
 function paint(r: Remote) {
   r.team = r.st.team;
-  const t = r.team as keyof typeof TEAM_ARMOR;
-  r.armor.color.setHex(TEAM_ARMOR[t] ?? 0x3a4258);
-  r.armor.emissive.setHex(TEAM_GLOW[t] ?? 0x000000);
-  r.armor.emissiveIntensity = 0.35;
-  r.eye.color.copy(r.team === self.team ? ALLY_EYE : ENEMY_EYE);
+  const ally = r.team === self.team;
+  const c = ally ? ALLY : ENEMY;
+  r.armor.color.setHex(c.armor);
+  r.armor.emissive.setHex(c.glow);
+  r.armor.emissiveIntensity = c.intensity;
+  r.eye.color.copy(ally ? ALLY_EYE : ENEMY_EYE);
+  for (const o of r.outlines) o.visible = !ally;
 }
 
 export function addRemote(id: string, st: RemoteState) {
   const root = new THREE.Group();
   const armor = armorBase.clone();
   const eye = eyeBase.clone();
-  const body = buildDroneBody(armor, eye);
+  const { body, outlines } = buildDroneBody(armor, eye);
   root.add(body);
   const aim = new THREE.Group();
   aim.position.set(-0.2, 1.22, 0.05);
@@ -86,6 +89,7 @@ export function addRemote(id: string, st: RemoteState) {
     stepD: 0,
     armor,
     eye,
+    outlines,
     team: '',
     wasAlive: st.alive,
     spawn: 0,

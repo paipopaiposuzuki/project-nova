@@ -25,7 +25,7 @@
 - `client/` — Vite + TypeScript + Three.js r160、`@colyseus/sdk` 0.18。試作を分割したもの
   - `render.ts` 描画の土台 / `textures.ts` / `world.ts` 空・街・マップの見た目 / `viewmodel.ts` 手元の武器と腕(ナイフと投げ物のモデルは試作にないので新しく作った)
   - `audio.ts` の `at(pos, range, fn)` で、fn の中の音を位置つき(左右・距離)で鳴らす
-  - `drones.ts` ドローンの体(他プレイヤーに流用)/ `others.ts` 他プレイヤーの表示と足音 / `props.ts` 床の武器・装置・爆発・投げ物・スモーク / `lobby.ts` 入口と待合室 / `fx.ts` 効果 / `audio.ts` 音 / `hud.ts` 画面表示(ラウンド表示を含む)/ `buy.ts` 購入画面
+  - `drones.ts` ドローンの体(他プレイヤーに流用)/ `others.ts` 他プレイヤーの表示(敵は黄と輪郭、味方はシアン) / `props.ts` 床の武器・装置・爆発・投げ物・スモーク / `lobby.ts` 入口と待合室 / `fx.ts` 効果 / `audio.ts` 音 / `hud.ts` 画面表示(ラウンド表示を含む)/ `buy.ts` 購入画面
   - `rules.ts` ルール画面(H キー)/ `rulebook.ts` その中身。数値は shared の定数から作り、手で書かない(`client/test/` でテスト)
   - `state.ts` 状態 / `input.ts` 入力 / `session.ts` 接続・予測・入力の送信(オフライン時は手元で計算)/ `weapon.ts` 射撃と動きの演出 / `main.ts` 起動と毎フレーム
   - 開発中(`npm run dev`)は `window.__nova` から状態を読める。`?render=0` で描画を止められる(自動テスト用)
@@ -40,6 +40,7 @@
 - `npm run check` — lint + 整形チェック + 型チェック + 単体テスト(コミット前に通す)
 - `npm test` / `npm run typecheck` / `npm run lint` / `npm run format`
 - `npm run e2e` — 2クライアントの動作確認(ポート 2567 と 5173 を使う。`LATENCY=0` などで遅延を変えられる)
+- `node e2e/visibility.mjs` — 敵の見え方(明暗比と色差)を8条件で測る。色や光を変えたら確かめる
 
 ## 決まりごと
 

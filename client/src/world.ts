@@ -114,8 +114,9 @@ scene.add(new THREE.HemisphereLight(0x4a5cff, 0x08060f, 0.55));
   scene.add(moon);
 }
 for (const [c, x, y, z, i, d] of [
-  [0x2ee6ff, -21, 4.5, -14, 70, 22],
-  [0xff3aa8, 21, 4.5, -14, 70, 22],
+  // 設置場所の2つは、敵が光に溶けないよう試作の0.65倍
+  [0x2ee6ff, -21, 4.5, -14, 70 * 0.65, 22],
+  [0xff3aa8, 21, 4.5, -14, 70 * 0.65, 22],
   [0x8a5cff, 0, 4.5, -11, 55, 20],
   [0x2ee6ff, 0, 4.5, 24, 60, 22],
   [0xff3aa8, 0, 4.5, -27, 50, 20],
@@ -194,11 +195,13 @@ scene.add(kLight);
 }
 
 /* ---------- マップ(座標は shared/src/map.ts) ---------- */
+/** 壁・床・コンテナの模様の光(試作を1とした倍率。敵を見分けやすくするため弱めた) */
+const PATTERN_GLOW = 0.4;
 const wallMat = new THREE.MeshStandardMaterial({
   map: wallMap,
   emissiveMap: wallEm,
   emissive: 0xffffff,
-  emissiveIntensity: 1.4,
+  emissiveIntensity: 1.4 * PATTERN_GLOW,
   roughness: 0.62,
   metalness: 0.3,
 });
@@ -206,7 +209,7 @@ const floorMat = new THREE.MeshStandardMaterial({
   map: floorMap,
   emissiveMap: floorEm,
   emissive: 0xffffff,
-  emissiveIntensity: 1.4,
+  emissiveIntensity: 1.4 * PATTERN_GLOW,
   roughness: 0.32,
   metalness: 0.7,
 });
@@ -214,13 +217,15 @@ const contMat = new THREE.MeshStandardMaterial({
   map: contMap,
   emissiveMap: contEm,
   emissive: 0xffffff,
-  emissiveIntensity: 1.8,
+  emissiveIntensity: 1.8 * PATTERN_GLOW,
   roughness: 0.45,
   metalness: 0.55,
 });
 export const metalMat = new THREE.MeshStandardMaterial({ color: 0x2a3146, roughness: 0.35, metalness: 0.85 });
 type Strip = [number, number, number, number, number, number];
+/** 光の線:壁の上端など / 壁の足元 / コンテナの縁 */
 const stripC: Strip[] = [];
+const stripF: Strip[] = [];
 const stripM: Strip[] = [];
 function boxGeo(w: number, h: number, d: number, s: number) {
   const g = new THREE.BoxGeometry(w, h, d);
@@ -278,7 +283,7 @@ for (const w of WALLS) {
   addBox(x1, z1, x2, z2, 0, h, wallMat);
   if (!isOuterWall(w)) {
     rim(stripC, x1, z1, x2, z2, h - 0.03);
-    rim(stripC, x1, z1, x2, z2, 0.1, 0.035);
+    rim(stripF, x1, z1, x2, z2, 0.1, 0.035);
   } else addBox(x1, z1, x2, z2, h, h + 0.3, metalMat, 4);
 }
 // 外壁の柱と配管
@@ -335,7 +340,9 @@ BEAMS.forEach(([x1, x2, label], i) => {
   const g = new THREE.BoxGeometry(1, 1, 1);
   for (const [list, col] of [
     [stripC, HDR(0.25, 2.4, 3.2)],
-    [stripM, HDR(3.2, 0.35, 2)],
+    // 敵の頭や足と重なる高さの線は弱くする(足元 0.1倍、コンテナの縁 0.12倍)
+    [stripF, HDR(0.25, 2.4, 3.2).multiplyScalar(0.1)],
+    [stripM, HDR(3.2, 0.35, 2).multiplyScalar(0.12)],
   ] as const) {
     const im = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: col }), list.length);
     const m4 = new THREE.Matrix4();
@@ -348,6 +355,24 @@ BEAMS.forEach(([x1, x2, label], i) => {
 }
 
 /* ---------- 設置場所のホログラムとスポーン ---------- */
+/** 光の柱:人の背より上(約2.6m〜7m)だけに出す。下の端は0.6mかけて消える */
+const BEAM_BOTTOM = 2.6;
+const BEAM_TOP = 7;
+function beamGeo() {
+  const h = BEAM_TOP - BEAM_BOTTOM;
+  const g = new THREE.CylinderGeometry(0.9, 0.9, h, 40, 22, true);
+  const p = g.attributes.position!;
+  const uv = g.attributes.uv!;
+  const col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const up = p.getY(i) + h / 2;
+    // 模様は試作(高さ0〜7m)の同じ高さの部分を使う
+    uv.setY(i, (BEAM_BOTTOM + up) / BEAM_TOP);
+    col.fill(Math.min(1, up / 0.6), i * 3, i * 3 + 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
 const holos: { ring: THREE.Mesh; lt: THREE.Sprite; x: number }[] = [];
 for (const [letter, site, col] of [
   ['A', SITES.A, HDR(0.2, 1.7, 2.2)],
@@ -358,21 +383,26 @@ for (const [letter, site, col] of [
   const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } as const;
   const d = new THREE.Mesh(
     new THREE.PlaneGeometry(10, 12),
-    new THREE.MeshBasicMaterial({ map: hexTex(letter), color: col.clone().multiplyScalar(0.55), ...add }),
+    new THREE.MeshBasicMaterial({
+      map: hexTex(letter),
+      color: col.clone().multiplyScalar(0.55 * 0.4),
+      ...add,
+    }),
   );
   d.rotation.x = -Math.PI / 2;
   d.position.set(x, 0.025, z);
   scene.add(d);
   const beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.9, 0.9, 7, 40, 1, true),
+    beamGeo(),
     new THREE.MeshBasicMaterial({
       map: beamTex,
-      color: col.clone().multiplyScalar(0.5),
+      color: col.clone().multiplyScalar(0.5 * 0.6),
+      vertexColors: true,
       side: THREE.DoubleSide,
       ...add,
     }),
   );
-  beam.position.set(x, 3.5, z);
+  beam.position.set(x, (BEAM_BOTTOM + BEAM_TOP) / 2, z);
   scene.add(beam);
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(1.25, 0.03, 8, 64),

@@ -89,13 +89,15 @@ function worldNum(p: THREE.Vector3, text: string, color: string, big: boolean) {
   E.nums.appendChild(el);
   nums.push({ el, p: p.clone(), t: 0, vx: rnd(-0.4, 0.4) });
 }
+/** 頭への命中の色(敵の体の黄と見分けられるピンク。style.css の --hs と同じ) */
+const HEAD_COLOR = '#ff8ae0';
 export function hitFx(d: number, head: boolean, kill: boolean, p: THREE.Vector3 | null) {
-  E.hm.style.setProperty('--c', kill ? '#ff4d5e' : head ? '#ffd23f' : '#ffffff');
+  E.hm.style.setProperty('--c', kill ? '#ff4d5e' : head ? HEAD_COLOR : '#ffffff');
   E.hm.classList.remove('on');
   void E.hm.offsetWidth;
   E.hm.classList.add('on');
   G.hmT = 0.16;
-  if (p) worldNum(p, String(d), head ? '#ffd23f' : '#ffffff', head);
+  if (p) worldNum(p, String(d), head ? HEAD_COLOR : '#ffffff', head);
   S.hit(head);
 }
 /** 自分が倒したときの表示 */

@@ -30,6 +30,11 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.62, 0.5, 0.88);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
+/** 敵の輪郭の太さ(画面の座標。1.5px を高さ720の画面で) */
+const OUTLINE_PX = 1.5;
+/** 輪郭のシェーダーに渡す太さ(x, y)。画面の大きさが変わると resize() が入れ直す */
+export const outlineSize = { value: new THREE.Vector2() };
+
 export function resize() {
   const w = wrap.clientWidth || innerWidth;
   const h = wrap.clientHeight || innerHeight;
@@ -38,6 +43,7 @@ export function resize() {
   renderer.setSize(w, h);
   composer.setPixelRatio(pr);
   composer.setSize(w, h);
+  outlineSize.value.set(((OUTLINE_PX / 720) * 2 * h) / w, (OUTLINE_PX / 720) * 2);
   cam.aspect = vmCam.aspect = w / h;
   cam.updateProjectionMatrix();
   vmCam.updateProjectionMatrix();

@@ -7,6 +7,8 @@
   --mg: #ff3aa8;
   --or: #ff8a2a;
   --hd: #ffd23f;
+  /* 頭への命中。敵の体の黄と見分けられる色 */
+  --hs: #ff8ae0;
   --glass: rgba(7, 12, 26, 0.72);
   --line: rgba(46, 230, 255, 0.22);
 }
@@ -176,8 +178,8 @@ body.menu #hud {
   font:
     600 15px 'Zen Kaku Gothic New',
     sans-serif;
-  color: var(--hd);
-  text-shadow: 0 0 10px rgba(255, 210, 63, 0.6);
+  color: var(--hs);
+  text-shadow: 0 0 10px rgba(255, 138, 224, 0.6);
 }
 #banner.on {
   animation: ban 1.3s ease-out forwards;
@@ -319,7 +321,7 @@ body.menu #hud {
 #feed svg {
   width: 14px;
   height: 14px;
-  fill: var(--hd);
+  fill: var(--hs);
 }
 #vit {
   left: 16px;
@@ -829,7 +831,7 @@ input[type='range'] {
 #act small {
   display: block;
   font-size: 13px;
-  color: var(--hd);
+  color: var(--cy);
   margin-bottom: 5px;
   text-shadow: 0 0 8px rgba(255, 210, 63, 0.5);
 }
@@ -841,8 +843,8 @@ input[type='range'] {
   display: block;
   height: 100%;
   width: 0;
-  background: var(--hd);
-  box-shadow: 0 0 8px var(--hd);
+  background: var(--cy);
+  box-shadow: 0 0 8px var(--cy);
 }
 #hint {
   position: absolute;
