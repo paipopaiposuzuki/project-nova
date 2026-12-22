@@ -3,7 +3,7 @@ import { eyeHeight } from '@nova/shared';
 import { makeThumbs, refreshBuy } from './buy.ts';
 import { cameraInSmoke, updateProps } from './props.ts';
 import { updateFx } from './fx.ts';
-import { countFps, deathBanner, drawMinimap, hud, roundHud, updateHudFx } from './hud.ts';
+import { clearDeath, countFps, deathBanner, drawMinimap, hud, roundHud, updateHudFx } from './hud.ts';
 import { initInput, setQ } from './input.ts';
 import { initRules, refreshRules } from './rules.ts';
 import { cam, renderFrame } from './render.ts';
@@ -31,7 +31,10 @@ function frame(now: number) {
   updateSession(dt, G.time);
   const w = curWeapon();
   const s = sim();
-  if (wasAlive && !self.alive) deathBanner();
+  // 相手の情報が届いていれば、そちらを出している(showDeath)
+  if (wasAlive && !self.alive && $('death').hidden) deathBanner();
+  // 倒された知らせは状態より先に届くので、「生きている間」ではなく生き返った瞬間に消す
+  if (!wasAlive && self.alive) clearDeath();
   wasAlive = self.alive;
 
   if (!G.started) {

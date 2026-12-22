@@ -5,15 +5,21 @@ import {
   DEVICE,
   GRENADES,
   KNIFE,
+  KNIFE_INDEX,
   ROUND_TIME,
   SHOP,
   SITES,
   WALLS,
+  WEAPONS,
   WEAPON_PICKUP_RANGE,
   ammoOf,
   heldKind,
   horizontalSpeed,
+  screenAngle,
   spreadFor,
+  weaponAt,
+  type DeathMsg,
+  type HurtMsg,
   type WeaponDef,
 } from '@nova/shared';
 import { S } from './audio.ts';
@@ -70,6 +76,65 @@ export function killBanner(head: boolean) {
   E.banner.classList.remove('on');
   void E.banner.offsetWidth;
   E.banner.classList.add('on');
+}
+
+/* ---------- 撃たれた方向 ---------- */
+const HURT_SEC = 1;
+const hurts: { el: SVGSVGElement; dir: number; t: number }[] = [];
+/** 撃たれた:方向の弧と音。同じ方向から続けて撃たれたら、出ている弧を延ばす */
+export function showHurt(m: HurtMsg) {
+  S.hurt();
+  const same = hurts.find((h) => Math.abs(screenAngle(h.dir, m.dir)) < 0.35);
+  if (same) {
+    same.dir = m.dir;
+    same.t = 0;
+    return;
+  }
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  el.setAttribute('viewBox', '-130 -130 260 260');
+  // 半径120、上を中心に左右18度の弧
+  const [x, y] = [120 * Math.sin(Math.PI / 10), -120 * Math.cos(Math.PI / 10)];
+  const arc = `<path d="M${-x} ${y}A120 120 0 0 1 ${x} ${y}"/>`;
+  el.innerHTML = arc + arc;
+  $('hurt').appendChild(el);
+  hurts.push({ el, dir: m.dir, t: 0 });
+}
+/** 向きを変えても、撃たれた方向を指し続ける */
+function updateHurts(dt: number) {
+  // 味方の目線で観戦している間は、向きが合わないので出さない
+  $('hurt').hidden = !$('spec').hidden;
+  for (let i = hurts.length - 1; i >= 0; i--) {
+    const h = hurts[i]!;
+    h.t += dt;
+    if (h.t > HURT_SEC) {
+      h.el.remove();
+      hurts.splice(i, 1);
+      continue;
+    }
+    h.el.style.transform = `rotate(${screenAngle(player.yaw, h.dir).toFixed(3)}rad)`;
+    h.el.style.opacity = String(Math.min(1, (HURT_SEC - h.t) * 3));
+  }
+}
+
+/* ---------- 倒された理由 ---------- */
+/** 倒された瞬間の相手の位置を、地図に出す秒数 */
+const KILLER_MARK_SEC = 3;
+let killerMark: { x: number; z: number; until: number } | null = null;
+/** 倒された:相手・武器・頭か胴か・距離・残り体力を、次のラウンドまで出す */
+export function showDeath(m: DeathMsg) {
+  const id = weaponAt(m.w);
+  const weapon = m.w === KNIFE_INDEX ? KNIFE.name : id ? WEAPONS[id].name : '';
+  $('deathN').textContent = m.name;
+  $('deathS').textContent =
+    `${weapon} ・ ${m.head ? '頭' : '胴'} ・ ${Math.round(m.dist)}m ・ 残り体力 ${m.hp}`;
+  $('death').hidden = false;
+  E.banner.classList.remove('on');
+  killerMark = { x: m.x, z: m.z, until: G.time + KILLER_MARK_SEC };
+}
+/** 次のラウンドで生き返ったとき、部屋を出たときに消す */
+export function clearDeath() {
+  $('death').hidden = true;
+  killerMark = null;
 }
 
 /** 倒されたときの表示 */
@@ -157,6 +222,24 @@ export function drawMinimap() {
     g.fillRect(mx(d.x) - 7, mz(d.z) - 7, 14, 14);
   }
   g.shadowBlur = 0;
+  // 倒された瞬間の相手の位置(×印)
+  if (killerMark && G.time < killerMark.until) {
+    const [kx, kz] = [mx(killerMark.x), mz(killerMark.z)];
+    g.beginPath();
+    for (const s of [-1, 1]) {
+      g.moveTo(kx - 10, kz - 10 * s);
+      g.lineTo(kx + 10, kz + 10 * s);
+    }
+    g.lineCap = 'round';
+    for (const [c, w] of [
+      ['#000', 11],
+      ['#ffd21f', 6],
+    ] as const) {
+      g.strokeStyle = c;
+      g.lineWidth = w;
+      g.stroke();
+    }
+  }
   const px = mx(cam.position.x);
   const pz = mz(cam.position.z);
   g.save();
@@ -246,6 +329,7 @@ export function hud() {
 
 /** 浮かぶダメージ数字と命中表示 */
 export function updateHudFx(dt: number) {
+  updateHurts(dt);
   const W2 = innerWidth;
   const H2 = innerHeight;
   for (let i = nums.length - 1; i >= 0; i--) {
@@ -341,6 +425,7 @@ function dropNearby(): boolean {
 
 export function roundHud() {
   const r = world.round;
+  if (!r || r.phase === 'lobby') clearDeath();
   R.rnd!.hidden = !r || r.phase === 'waiting';
   R.moneyRow!.hidden = r?.phase !== 'buy';
   setR('money', self.money.toLocaleString());

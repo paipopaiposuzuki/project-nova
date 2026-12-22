@@ -6,7 +6,9 @@ import {
   createRecoil,
   damageFor,
   recoverRecoil,
+  screenAngle,
   shotDirection,
+  yawTo,
   spreadFor,
   spreadOffset,
   rayHitbox,
@@ -69,6 +71,26 @@ describe('damageFor', () => {
   });
   it('ライフル以外は距離で減らない', () => {
     expect(damageFor(WEAPONS.sniper, 'body', 50)).toBe(120);
+  });
+});
+
+describe('撃たれた方向', () => {
+  it('正面・右・後ろ・左から撃たれると、上・右・下・左を指す', () => {
+    const me = { x: 3, z: 4 };
+    const deg = (x: number, z: number, yaw = 0) =>
+      Math.round((screenAngle(yaw, yawTo(me, { x: 3 + x, z: 4 + z })) * 180) / Math.PI);
+    // 北(-z)を向いている
+    expect(deg(0, -10)).toBe(0);
+    expect(deg(10, 0)).toBe(90);
+    expect(Math.abs(deg(0, 10))).toBe(180);
+    expect(deg(-10, 0)).toBe(-90);
+    // 左(西)を向くと、北の相手は右に来る
+    expect(deg(0, -10, Math.PI / 2)).toBe(90);
+  });
+  it('yawTo は、その向きに撃つと相手へ飛ぶ角度', () => {
+    const d = shotDirection(yawTo({ x: 1, z: 2 }, { x: 4, z: -2 }), 0);
+    expect(d.x).toBeCloseTo(0.6);
+    expect(d.z).toBeCloseTo(-0.8);
   });
 });
 

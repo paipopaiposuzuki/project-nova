@@ -46,10 +46,13 @@ import {
   tracePellet,
   weaponAt,
   weaponIndex,
+  yawTo,
   type BotLevel,
   type Group,
   type GrenadeSim,
+  type DeathMsg,
   type HitMsg,
+  type HurtMsg,
   type NadeMsg,
   type SwingMsg,
   type Swing,
@@ -74,6 +77,10 @@ export interface MatchHooks {
   shot?(msg: ShotMsg): void;
   /** 撃った人へ:命中 */
   hit?(shooter: string, msg: HitMsg): void;
+  /** 撃たれた本人だけへ:撃たれた方向 */
+  hurt?(victim: string, msg: HurtMsg): void;
+  /** 倒された本人だけへ:だれに、何で、どこから */
+  death?(victim: string, msg: DeathMsg): void;
   /** 全員へ:撃破 */
   kill?(msg: KillMsg): void;
   /** 全員へ:投げ物の出来事 */
@@ -734,11 +741,21 @@ export class Match {
     v.armor = after.armor;
     const kill = v.hp <= 0;
     this.hooks.hit?.(sid, { id: vid, dmg, head, kill, at });
+    this.hooks.hurt?.(vid, { dir: r3(yawTo(v, shooter)) });
     this.bots.get(vid)?.onHurt(sid);
     if (kill) {
       shooter.kills++;
       shooter.money = addMoney(shooter.money, ECONOMY.killReward);
       this.onDeath(vid, v);
+      this.hooks.death?.(vid, {
+        name: shooter.name,
+        w,
+        head,
+        dist: r3(Math.hypot(shooter.x - v.x, shooter.y - v.y, shooter.z - v.z)),
+        hp: shooter.hp,
+        x: r3(shooter.x),
+        z: r3(shooter.z),
+      });
       this.hooks.kill?.({ killer: sid, victim: vid, w, head, kn: shooter.name, vn: v.name });
     }
   }

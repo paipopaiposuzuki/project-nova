@@ -55,6 +55,13 @@ export function shotDirection(yaw: number, pitch: number, ox = 0, oy = 0): Vec3 
   return { x: x * cyw + z * syw, y, z: -x * syw + z * cyw };
 }
 
+/** from から to のほうを向く視点の角度(yaw) */
+export const yawTo = (from: { x: number; z: number }, to: { x: number; z: number }) =>
+  Math.atan2(from.x - to.x, from.z - to.z);
+
+/** yaw を向いている人から見た dir の方向。画面の上(正面)が0で時計回り(ラジアン、-π〜π) */
+export const screenAngle = (yaw: number, dir: number) => Math.atan2(Math.sin(yaw - dir), Math.cos(yaw - dir));
+
 /** 1発(ショットガンは1粒)のダメージ */
 export function damageFor(w: WeaponDef, part: HitPart, distance: number): number {
   let d = part === 'head' ? w.head : w.body;

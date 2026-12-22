@@ -27,6 +27,8 @@ writeFileSync(
   JSON.stringify({
     round: { buy: 60, roundEnd: 60, matchEnd: 60, plant: process.env.OUT ? 25 : 6 },
     match: { roundsToWin: 2 },
+    // Bot に途中で倒されないよう、撃ち始めるまでの時間を長くする
+    bots: { easy: { reactMin: 90 } },
   }),
 );
 const procs = [
@@ -176,7 +178,9 @@ try {
       .map((e) => e.id),
   );
   // nums・act・feed などの入れ物は、中身がなければ何も描かない
-  const shapes = visible.filter((id) => !['net', 'hint', 'nums', 'feed', 'rnd', 'vit', 'gun'].includes(id));
+  const shapes = visible.filter(
+    (id) => !['net', 'hint', 'nums', 'hurt', 'feed', 'rnd', 'vit', 'gun'].includes(id),
+  );
   check(
     '戦闘中にいつも出るのは、得点・時間・地図・体力・アーマー・武器名・弾数・照準だけ',
     extra.length === 0 && shapes.sort().join() === 'ch,mmc',
@@ -196,9 +200,25 @@ try {
   clearInterval(heal);
 
   // 倒されて観戦 → ラウンドの結果 → 試合の結果
+  // 倒された理由と撃たれた方向は、届いたことにして出す(形の確認)
+  await page.evaluate(async () => {
+    const { showDeath, showHurt } = await import('/src/hud.ts');
+    showHurt({ dir: window.__nova.player.yaw - 1.2 });
+    showHurt({ dir: window.__nova.player.yaw + 2.6 });
+    showDeath({
+      name: 'とてもながいなまえのひとです',
+      w: 1,
+      head: true,
+      dist: 23.4,
+      hp: 100,
+      x: -10,
+      z: -21,
+    });
+  });
+  if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/撃たれた方向.png` });
   await send('debug:kill');
   await page.waitForTimeout(1500);
-  await shoot('倒された', ':is(#hint:not(:empty), #spec:not([hidden]))');
+  await shoot('倒された', '#death');
   await skipTo('end');
   await shoot('ラウンドの結果', '#rend');
   await skipTo('matchEnd');

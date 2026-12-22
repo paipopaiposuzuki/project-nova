@@ -58,6 +58,27 @@ export interface KillMsg {
   vn: string;
 }
 
+/** サーバー → 撃たれた本人だけ:どちらから撃たれたか。位置は送らない */
+export interface HurtMsg {
+  /** 撃った人のほうを向いたときの視点の角度(yaw、ラジアン) */
+  dir: number;
+}
+
+/** サーバー → 倒された本人だけ:だれに、何で、どこから倒されたか */
+export interface DeathMsg {
+  name: string;
+  /** 武器の番号(WEAPON_IDS、ナイフは KNIFE_INDEX) */
+  w: number;
+  head: boolean;
+  /** 相手との距離(m) */
+  dist: number;
+  /** 相手の残り体力 */
+  hp: number;
+  /** 倒された瞬間の相手の位置(その後の動きは送らない) */
+  x: number;
+  z: number;
+}
+
 /** サーバー → 近くの人:足音(見えていない相手の足音も聞こえるように) */
 export interface StepMsg {
   x: number;

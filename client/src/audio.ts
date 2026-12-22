@@ -184,6 +184,11 @@ export const S = {
       tn({ f: 1870, dur: 0.07, vol: 0.07 });
     }
   },
+  /** 撃たれた:低く短い音(当てたときの高い音と区別できるように) */
+  hurt() {
+    nz({ type: 'lowpass', f: 700, dur: 0.09, vol: 0.5 });
+    tn({ f: 210, f2: 90, dur: 0.1, vol: 0.3 });
+  },
   kill() {
     tn({ type: 'sawtooth', f: 620, f2: 240, dur: 0.28, vol: 0.07, wet: 0.3 });
     tn({ f: 110, f2: 38, dur: 0.35, vol: 0.45 });

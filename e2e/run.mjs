@@ -235,15 +235,65 @@ try {
 
   // 5. 倒す → ラウンド終了 → 次のラウンド
   await startAiming(a, idb);
+  // 5g. 撃たれた方向:b が4つの向きを向いて撃たれ、弧の向きと実際の方向を比べる
+  const errs = [];
+  for (const yaw of [Math.PI, Math.PI / 2, 0, -Math.PI / 2]) {
+    await send(b, 'debug:heal');
+    await b.evaluate((y) => (window.__nova.player.yaw = y), yaw);
+    await b.waitForFunction(() => !document.querySelector('#hurt svg'));
+    await a.evaluate(() => (window.__nova.G.pend.fire = true));
+    const angle = await b
+      .waitForFunction(() => document.querySelector('#hurt svg')?.style.transform, null, { timeout: 5000 })
+      .then((h) => h.jsonValue())
+      .catch(() => null);
+    // a は b の真南(+z)にいる:方向の yaw は π
+    const want = yaw - Math.PI;
+    const d = angle === null ? Math.PI : parseFloat(angle.match(/rotate\((.+)rad/)[1]) - want;
+    errs.push((Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) * 180) / Math.PI);
+    await a.waitForTimeout(300);
+  }
+  check(
+    '5g. 撃たれると、中央のまわりに方向が15度以内の誤差で出る(前・右・後ろ・左)',
+    errs.every((e) => e < 15),
+    `誤差 ${errs.map((e) => e.toFixed(1)).join('・')}度`,
+  );
+
   const moneyA = await a.evaluate(() => window.__nova.self.money);
-  await a.evaluate(() => (window.__nova.G.mouseDown = true));
-  const killed = await a
-    .waitForFunction((id) => !window.__nova.debug.room.state.players.get(id).alive, idb, { timeout: 15000 })
-    .then(
-      () => true,
-      () => false,
-    );
-  await a.evaluate(() => (window.__nova.G.mouseDown = false));
+  await send(b, 'debug:heal');
+  await b.evaluate(() => {
+    const el = document.getElementById('death');
+    window.__deathAt = 0;
+    new MutationObserver(() => {
+      if (!el.hidden && !window.__deathAt) window.__deathAt = Date.now();
+    }).observe(el, { attributes: true });
+  });
+  // 1発ずつ撃ち、最後の1発から、倒された側に理由が出るまでの時間を測る
+  let killed = false;
+  let lastShot = 0;
+  for (let i = 0; i < 15 && !killed; i++) {
+    lastShot = await a.evaluate(() => {
+      window.__nova.G.pend.fire = true;
+      return Date.now();
+    });
+    await a.waitForTimeout(700);
+    killed = await a.evaluate((id) => !window.__nova.debug.room.state.players.get(id).alive, idb);
+  }
+  const death = await b.evaluate(() => ({
+    at: window.__deathAt,
+    name: document.getElementById('deathN').textContent,
+    text: document.getElementById('deathS').textContent,
+  }));
+  const nameA = await a.evaluate((id) => window.__nova.debug.room.state.players.get(id).name, ida);
+  const onA = await a.isVisible('#death');
+  check(
+    '5h. 倒されると、0.5秒以内に相手・武器・頭か胴か・距離・残り体力が本人にだけ出る',
+    death.at - lastShot > 0 &&
+      death.at - lastShot < 500 &&
+      death.name === nameA &&
+      death.text === 'ライフル ・ 胴 ・ 9m ・ 残り体力 100' &&
+      !onA,
+    `最後の1発から ${death.at - lastShot}ms、「${death.name}」「${death.text}」`,
+  );
   await a.waitForTimeout(800);
   const r1 = await round(a);
   const endText = await a.textContent('#rendT');
@@ -259,6 +309,8 @@ try {
     `「${bDeadHint}」`,
   );
   await skipTo(a, 'buy');
+  await b.waitForTimeout(500);
+  check('5i. 次のラウンドが始まると、倒された理由は消える', await b.isHidden('#death'));
   const r2 = await round(a);
   const bAlive = (await serverPlayer(b, idb)).alive;
   const moneyA2 = await a.evaluate(() => window.__nova.self.money);

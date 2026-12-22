@@ -21,7 +21,9 @@ import {
   toBotLevel,
   type BotLevel,
   type HelloMsg,
+  type DeathMsg,
   type HitMsg,
+  type HurtMsg,
   type NadeMsg,
   type StepMsg,
   type SwingMsg,
@@ -53,6 +55,7 @@ import {
   type GrenadeView,
 } from './props.ts';
 import { S, at } from './audio.ts';
+import { showDeath, showHurt } from './hud.ts';
 import { $ } from './util.ts';
 import {
   onHitConfirm,
@@ -289,6 +292,8 @@ export async function connect(name: string, mode: ConnectMode): Promise<boolean>
     cb.onRemove('grenades', (_g: unknown, id: unknown) => removeGrenade(id as string));
     r.onMessage('shot', (m: ShotMsg) => presentRemoteShot(m));
     r.onMessage('hit', (m: HitMsg) => onHitConfirm(m));
+    r.onMessage('hurt', (m: HurtMsg) => showHurt(m));
+    r.onMessage('death', (m: DeathMsg) => showDeath(m));
     r.onMessage('kill', (m: KillMsg) => onKillMsg(m, r.sessionId));
     r.onMessage('nade', (m: NadeMsg) => presentNade(m));
     r.onMessage('swing', (m: SwingMsg) => presentRemoteSwing(m));

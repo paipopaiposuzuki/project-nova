@@ -73,6 +73,8 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
       {
         shot: (m) => this.broadcast('shot', m, { except: this.clients.getById(m.id) }),
         hit: (sid, m) => this.clients.getById(sid)?.send('hit', m),
+        hurt: (sid, m) => this.clients.getById(sid)?.send('hurt', m),
+        death: (sid, m) => this.clients.getById(sid)?.send('death', m),
         kill: (m) => this.broadcast('kill', m),
         nade: (m) => this.broadcast('nade', m),
         swing: (m) => this.broadcast('swing', m, { except: this.clients.getById(m.id) }),

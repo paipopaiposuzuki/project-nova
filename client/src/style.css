@@ -144,6 +144,46 @@ body.menu #hud {
   opacity: 1;
   transform: scale(1);
 }
+/* 撃たれた方向:中央のまわりの弧。上が正面 */
+#hurt {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+#hurt svg {
+  position: absolute;
+  left: -130px;
+  top: -130px;
+  width: 260px;
+  height: 260px;
+}
+#hurt path {
+  fill: none;
+  stroke: #ff4d5e;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+#hurt path:first-child {
+  stroke: rgba(0, 0, 0, 0.55);
+  stroke-width: 11;
+}
+/* だれに、何で、どこから倒されたか(次のラウンドまで) */
+#death {
+  position: absolute;
+  left: 50%;
+  bottom: 156px;
+  transform: translateX(-50%);
+  text-align: center;
+  white-space: nowrap;
+}
+#death b {
+  display: block;
+  font-size: 20px;
+  color: var(--en);
+}
+#death span {
+  font-size: 15px;
+}
 #nums {
   position: absolute;
   inset: 0;
