@@ -2,13 +2,17 @@
 import * as THREE from 'three';
 import {
   GRENADES,
+  RANGES,
+  RANGE_IDS,
   SHOP,
   WEAPONS,
   WEAPON_IDS,
   armorAfterBuy,
+  goodRanges,
   priceOf,
   type ItemId,
   type ShopItem,
+  type WeaponId,
 } from '@nova/shared';
 import { S } from './audio.ts';
 import { lock } from './input.ts';
@@ -85,8 +89,14 @@ const keyNow = () => {
 const priceText = (k: ShopItem) => (world.online && priceOf(k) ? priceOf(k).toLocaleString() : '無料');
 
 /** 1つの品物:絵・名前・値段だけ。持っているものは値段の代わりに note を出す */
-function card(k: ShopItem, name: string, picture: string, note: string) {
-  return `<button class="card${note ? ' eq' : ''}" data-k="${k}"${canBuy(k) ? '' : ' disabled'}>${picture}<strong>${name}</strong><span class="cp">${note || priceText(k)}</span></button>`;
+function card(k: ShopItem, name: string, picture: string, note: string, ranges = '') {
+  return `<button class="card${note ? ' eq' : ''}" data-k="${k}"${canBuy(k) ? '' : ' disabled'}>${picture}<strong>${name}</strong><span class="cp">${note || priceText(k)}</span>${ranges}</button>`;
+}
+/** 得意な距離:「近 中 遠」のうち、得意なものだけ明るくする(shared の計算から) */
+function rangeText(k: WeaponId) {
+  const good = goodRanges().get(k) ?? [];
+  const label = good.map((r) => RANGES[r].name).join('・');
+  return `<span class="rg" role="img" aria-label="得意な距離 ${label}">${RANGE_IDS.map((r) => `<i${good.includes(r) ? ' class="on"' : ''}>${RANGES[r].name}</i>`).join('')}</span>`;
 }
 const thumb = (k: ItemId) => (thumbs[k] ? `<img src="${thumbs[k]}" alt="">` : '');
 
@@ -100,7 +110,7 @@ function renderCards() {
     $('cards' + slot).innerHTML = WEAPON_IDS.filter((k) => WEAPONS[k].slot === slot)
       .map((k) => {
         const have = (slot === 1 ? s.w1 : s.w2) === WEAPON_IDS.indexOf(k);
-        return card(k, WEAPONS[k].name, thumb(k), have ? '装備中' : '');
+        return card(k, WEAPONS[k].name, thumb(k), have ? '装備中' : '', rangeText(k));
       })
       .join('');
   $('cards3').innerHTML = (['lightArmor', 'fullArmor'] as const)

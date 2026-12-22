@@ -31,16 +31,16 @@ const run = (s: PlayerSimState, c: Partial<PlayerCommand>, steps: number, seed =
 };
 
 describe('stepPlayer: 射撃', () => {
-  it('連射速度は刻みに丸めても武器の値どおり(ライフル 9.75発/秒、SMG 13発/秒)', () => {
+  it('連射速度は刻みに丸めても武器の値どおり(ライフル 8発/秒、SMG 13発/秒)', () => {
     const s = newPlayer();
     const shots = run(s, { fire: true }, 60);
-    expect(shots.length).toBe(10);
-    expect(ammoOf(s)).toBe(25 - 10);
+    expect(shots.length).toBe(8);
+    expect(ammoOf(s)).toBe(25 - 8);
     const smg = newPlayer('smg');
     expect(run(smg, { fire: true }, 120).length).toBe(25);
     const r2 = newPlayer();
     r2.ammo1 = 999;
-    expect(run(r2, { fire: true }, 600).length).toBe(98);
+    expect(run(r2, { fire: true }, 600).length).toBe(80);
   });
   it('ピストルは単発:押し続けても1発、離して押し直すと次が出る', () => {
     const s = newPlayer(null);

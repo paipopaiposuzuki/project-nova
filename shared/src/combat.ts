@@ -1,5 +1,5 @@
 /** 射撃の計算:ぶれ・反動・弾の向き・ダメージ(試作の curSpread / fire と同じ)。 */
-import { SHOTGUN_FALLOFF_MULT, type WeaponDef } from '../config/weapons.ts';
+import type { WeaponDef } from '../config/weapons.ts';
 import type { Rng, Vec3 } from './math.ts';
 import { SPEED } from './movement.ts';
 
@@ -65,7 +65,7 @@ export const screenAngle = (yaw: number, dir: number) => Math.atan2(Math.sin(yaw
 /** 1発(ショットガンは1粒)のダメージ */
 export function damageFor(w: WeaponDef, part: HitPart, distance: number): number {
   let d = part === 'head' ? w.head : w.body;
-  if (w.falloff && distance > w.falloff) d = Math.round(d * SHOTGUN_FALLOFF_MULT);
+  if (w.falloff && distance > w.falloff) d = Math.round(d * (w.falloffMult ?? 1));
   return d;
 }
 

@@ -11,7 +11,7 @@
   - `src/map.ts` マップの箱(WALLS / CRATES / 柱 / 梁)、設置場所、出現位置。壁を動かしたら `nav.ts` と `test/spawnsight.test.ts`(出現位置どうしが見えないこと)も確かめる
   - `src/movement.ts` 移動(固定刻み `MOVE_DT`)/ `src/combat.ts` ぶれ・反動・弾の向き・ダメージ
   - `src/collision.ts` 箱の重なりとレイキャスト / `src/hitbox.ts` 体の当たり形状
-  - `src/playersim.ts` 1刻みの計算(移動+武器、`stepPlayer`)と入力の形 / `src/shots.ts` 弾の当たり先 / `src/rng.ts` 種つき乱数
+  - `src/playersim.ts` 1刻みの計算(移動+武器、`stepPlayer`)と入力の形 / `src/shots.ts` 弾の当たり先 / `src/rng.ts` 種つき乱数 / `src/range.ts` 武器の得意な距離(近・中・遠)を数値から計算
   - `src/match.ts` 攻守・勝敗・経済・アーマー・`stepOptionsFor`(購入フェーズの範囲など)/ `src/nav.ts` Bot の通過点と経路
   - `src/grenade.ts` 投げ物の動き・フラッシュの盲目・スモークの視線判定。ナイフと投げ物の数値は `config/weapons.ts` の `KNIFE` / `GRENADES`
   - 枠の番号:1 メイン、2 サブ、3 ナイフ、4 スモーク、5 フラッシュ。入力の `slot` は 9 が「直前の武器(Q)」

@@ -69,7 +69,13 @@ describe('damageFor', () => {
     expect(damageFor(WEAPONS.shotgun, 'body', 9.1)).toBe(9);
     expect(damageFor(WEAPONS.shotgun, 'head', 12)).toBe(13);
   });
-  it('ライフル以外は距離で減らない', () => {
+  it('SMG は15mを超えると0.7倍', () => {
+    expect(damageFor(WEAPONS.smg, 'body', 15)).toBe(20);
+    expect(damageFor(WEAPONS.smg, 'body', 15.1)).toBe(14);
+    expect(damageFor(WEAPONS.smg, 'head', 20)).toBe(29);
+  });
+  it('SMG とショットガン以外は距離で減らない', () => {
+    expect(damageFor(WEAPONS.rifle, 'body', 50)).toBe(26);
     expect(damageFor(WEAPONS.sniper, 'body', 50)).toBe(120);
   });
 });

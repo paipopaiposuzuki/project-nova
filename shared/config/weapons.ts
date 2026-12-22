@@ -1,6 +1,6 @@
 /**
  * 武器の数値。試作(reference/nova-prototype.html)の `const W` をもとに、
- * 即死を減らすためダメージ(head / body)だけ下げた(2026-12-22)。ほかの項目は試作と同じ。
+ * 即死を減らすためダメージ(head / body)を下げ、SMG とライフルの得意な距離を分けた(2026-12-22。docs/design.md「武器の得意距離」)。
  * 調整はこのファイルだけで行う。値を変えるときは docs/design.md も直す。
  */
 
@@ -36,8 +36,9 @@ export interface WeaponDef {
   swap: number;
   /** ショットガン:粒の数 */
   pellets?: number;
-  /** ショットガン:この距離(m)を超えるとダメージ0.6倍 */
+  /** この距離(m)を超えるとダメージが falloffMult 倍になる */
   falloff?: number;
+  falloffMult?: number;
   /** スナイパー:スコープあり */
   scope?: boolean;
   /** スナイパー:スコープ中のぶれ */
@@ -57,16 +58,13 @@ export interface WeaponDef {
 export const WEAPONS: Readonly<Record<WeaponId, Readonly<WeaponDef>>> = {
   classic: { id: 'classic', name: '標準ピストル', slot: 2, price: 0, head: 50, body: 20, rate: 6.5, mag: 12, reload: 1.75, spread: 0.004, move: 0.03, bloom: 0, kick: 0.012, auto: false, snd: 2600, sl: 0.12, swap: 0.45, shake: 0.004 },
   sheriff: { id: 'sheriff', name: 'ヘビーピストル', slot: 2, price: 400, head: 85, body: 34, rate: 2.5, mag: 7, reload: 2.25, spread: 0.003, move: 0.05, bloom: 0, kick: 0.05, auto: false, snd: 1100, sl: 0.32, swap: 0.45, shake: 0.012 },
-  smg: { id: 'smg', name: 'SMG', slot: 1, price: 1200, head: 42, body: 18, rate: 13, mag: 25, reload: 2.25, spread: 0.009, move: 0.014, bloom: 0.0025, kick: 0.008, auto: true, snd: 3000, sl: 0.1, swap: 0.5, shake: 0.003 },
-  shotgun: { id: 'shotgun', name: 'ショットガン', slot: 1, price: 1100, head: 22, body: 15, rate: 1.1, mag: 6, reload: 2.5, spread: 0.065, move: 0.012, bloom: 0, kick: 0.07, auto: false, pellets: 8, falloff: 9, snd: 800, sl: 0.38, swap: 0.5, shake: 0.02 },
-  rifle: { id: 'rifle', name: 'ライフル', slot: 1, price: 2900, head: 80, body: 26, rate: 9.75, mag: 25, reload: 2.5, spread: 0.0025, move: 0.06, bloom: 0.0035, kick: 0.014, auto: true, snd: 1800, sl: 0.17, swap: 0.5, shake: 0.005 },
+  smg: { id: 'smg', name: 'SMG', slot: 1, price: 1200, head: 42, body: 20, rate: 13, mag: 25, reload: 2.25, spread: 0.009, move: 0.014, bloom: 0.0025, kick: 0.008, auto: true, falloff: 15, falloffMult: 0.7, snd: 3000, sl: 0.1, swap: 0.5, shake: 0.003 },
+  shotgun: { id: 'shotgun', name: 'ショットガン', slot: 1, price: 1100, head: 22, body: 15, rate: 1.1, mag: 6, reload: 2.5, spread: 0.065, move: 0.012, bloom: 0, kick: 0.07, auto: false, pellets: 8, falloff: 9, falloffMult: 0.6, snd: 800, sl: 0.38, swap: 0.5, shake: 0.02 },
+  rifle: { id: 'rifle', name: 'ライフル', slot: 1, price: 2900, head: 80, body: 26, rate: 8, mag: 25, reload: 2.5, spread: 0.0025, move: 0.06, bloom: 0.0035, kick: 0.014, auto: true, snd: 1800, sl: 0.17, swap: 0.5, shake: 0.005 },
   sniper: { id: 'sniper', name: 'スナイパー', slot: 1, price: 4700, head: 255, body: 120, rate: 0.75, mag: 5, reload: 3.7, spread: 0.09, scoped: 0, move: 0.12, bloom: 0, kick: 0.09, auto: false, scope: true, zoom: 28, snd: 600, sl: 0.6, swap: 0.8, shake: 0.025 },
 };
 
 export const WEAPON_IDS = Object.keys(WEAPONS) as WeaponId[];
-
-/** ショットガンが減衰したときの倍率 */
-export const SHOTGUN_FALLOFF_MULT = 0.6;
 
 /**
  * ナイフ(キー3)。仕様の武器表にないため数値は仮(2026-12-21、ユーザー了承済みの案)。

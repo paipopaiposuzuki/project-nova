@@ -714,6 +714,20 @@ button.txt kbd {
   font-size: 14px;
   color: var(--dim);
 }
+/* 得意な距離 */
+.card .rg {
+  display: flex;
+  gap: 8px;
+  font-size: 14px;
+}
+.card .rg i {
+  font-style: normal;
+  color: rgba(255, 255, 255, 0.28);
+}
+.card .rg i.on {
+  font-weight: 600;
+  color: var(--ink);
+}
 .card.eq strong,
 .card.eq .cp {
   color: var(--cy);

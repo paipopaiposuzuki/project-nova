@@ -10,12 +10,15 @@ import {
   KNIFE,
   MATCH,
   PLAYER,
+  RANGES,
+  RANGE_IDS,
   ROUND_TIME,
   SHOP,
   UTILITY,
   WEAPONS,
   WEAPON_IDS,
   applyDamage,
+  goodRanges,
   type WeaponDef,
 } from '@nova/shared';
 
@@ -108,7 +111,16 @@ export function ruleSections(botLevel?: keyof typeof BOT_LEVEL_NAMES): RuleSecti
     {
       title: '武器',
       table: {
-        head: ['武器', '値段', '頭 / 胴', '連射(発/秒)', '装弾数', '倒すまで(胴)', 'アーマーあり'],
+        head: [
+          '武器',
+          '値段',
+          '頭 / 胴',
+          '連射(発/秒)',
+          '装弾数',
+          '倒すまで(胴)',
+          'アーマーあり',
+          '得意な距離',
+        ],
         rows: WEAPON_IDS.map((id) => {
           const w = WEAPONS[id];
           const p = w.pellets ? `${w.pellets}粒×` : '';
@@ -120,12 +132,18 @@ export function ruleSections(botLevel?: keyof typeof BOT_LEVEL_NAMES): RuleSecti
             num(w.mag),
             shots(shotsToKill(w, 0)),
             shots(shotsToKill(w, SHOP.fullArmor.armor)),
+            (goodRanges().get(id) ?? []).map((r) => RANGES[r].name).join('・'),
           ];
         }),
       },
       note:
         `体力は${num(PLAYER.maxHp)}。「アーマーあり」はフルアーマーのとき。` +
-        `${WEAPONS.shotgun.name}は${num(WEAPONS.shotgun.falloff ?? 0)}mを超えると弱くなる(表は全粒が当たったとき)。` +
+        WEAPON_IDS.map((id) => WEAPONS[id])
+          .filter((w) => w.falloff)
+          .map((w) => `${w.name}は${num(w.falloff!)}mを超えるとダメージが${num(w.falloffMult ?? 1)}倍。`)
+          .join('') +
+        `${WEAPONS.shotgun.name}の発数は全粒が当たったとき。` +
+        `得意な距離は、${RANGE_IDS.map((r) => `${RANGES[r].name}=${num(RANGES[r].dist)}m`).join('、')}で倒す速さを同じ枠の武器と比べたもの。` +
         `${KNIFE.name}は${num(KNIFE.range)}m以内で頭${num(KNIFE.head)} / 胴${num(KNIFE.body)}。`,
     },
     {

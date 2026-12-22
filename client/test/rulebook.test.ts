@@ -56,6 +56,13 @@ describe('ルール画面の中身', () => {
       // prettier-ignore
       expect(t, s).toContain(s);
   });
+  it('減衰の距離と倍率、得意な距離も数値から出る', () => {
+    expect(text()).toContain('SMGは15mを超えるとダメージが0.7倍');
+    expect(text()).toContain('ショットガンは9mを超えるとダメージが0.6倍');
+    expect(text()).toContain('中・遠');
+    applyTuning({ weapons: { smg: { falloff: 12, falloffMult: 0.55 } } });
+    expect(text()).toContain('SMGは12mを超えるとダメージが0.55倍');
+  });
   it('連敗の報酬は上限まで並ぶ', () => {
     expect(text()).toContain('+1,900 → +2,400 → +2,900');
     applyTuning({ economy: { lossStreakBonus: 0 } });
