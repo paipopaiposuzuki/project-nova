@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Project Nova</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;600&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/src/style.css" />
@@ -26,35 +27,14 @@
             </mask>
           </defs>
           <rect x="-300" y="-300" width="600" height="600" fill="#02040a" mask="url(#sm)" />
-          <circle r="66" fill="none" stroke="#2ee6ff" stroke-width=".6" opacity=".8" />
-          <circle r="62" fill="none" stroke="#2ee6ff" stroke-width=".2" stroke-dasharray="1 3" opacity=".6" />
-          <path d="M-66 0H-6M6 0H66M0 -66V-6M0 6V66" stroke="#2ee6ff" stroke-width=".35" />
-          <path
-            d="M-30 -2V2M-20 -1.5V1.5M-10 -1V1M10 -1V1M20 -1.5V1.5M30 -2V2M-2 10H2M-1.5 20H1.5M-2 30H2"
-            stroke="#2ee6ff"
-            stroke-width=".35"
-          />
-          <circle r=".9" fill="#ff3aa8" />
+          <path d="M-66 0H-3M3 0H66M0 -66V-3M0 3V66" stroke="#e8f1ff" stroke-width=".25" opacity=".8" />
+          <circle r=".6" fill="#ff5a4d" />
         </svg>
       </div>
-      <div id="compass">
-        <div id="cstrip"></div>
-        <div id="cneedle"></div>
-      </div>
-      <div id="mode">
-        <span id="modeL">練習場</span> ・ 経過 <b id="clock">00:00</b> ・
-        <span id="net" data-testid="status">接続中…</span>
-        <b id="room-id" data-testid="room-id"></b>
-        <span id="pcw" hidden>(<b id="pc" data-testid="players">3対3</b> ・ 往復 <b id="rtt">-</b>ms)</span>
-      </div>
-      <div class="pnl" id="rnd" hidden>
-        <div class="sc">
-          <span class="us">味方</span><b class="num" id="scU">0</b><i>:</i><b class="num" id="scE">0</b
-          ><span class="en">敵</span>
-        </div>
-        <div class="ph">
-          <span id="rndN">ラウンド 1</span> ・ <span id="phL">購入</span> <b class="num" id="phT">0:20</b>
-        </div>
+      <div id="net" data-testid="status"></div>
+      <div id="rnd" hidden>
+        <div class="sc"><b id="scU">0</b><b id="phT">0:20</b><b id="scE">0</b></div>
+        <span id="phL"></span>
       </div>
       <div id="act" hidden>
         <small id="actL">設置中</small>
@@ -63,50 +43,27 @@
       <div id="hint"></div>
       <div id="spec" hidden></div>
       <div id="rend" hidden><b id="rendT">ラウンド勝利</b><span id="rendS"></span></div>
-      <div class="pnl" id="mm"><canvas id="mmc" width="360" height="360"></canvas></div>
-      <dl class="pnl" id="stats">
-        <dt>FPS</dt>
-        <dd id="fps">-</dd>
-        <dt>撃った弾</dt>
-        <dd id="sShots">0</dd>
-        <dt>命中率</dt>
-        <dd id="sAcc">-</dd>
-        <dt>頭への命中</dt>
-        <dd id="sHs">-</dd>
-        <dt>倒した数</dt>
-        <dd id="sKills">0</dd>
-      </dl>
+      <canvas id="mmc" width="360" height="360"></canvas>
       <div id="feed"></div>
       <div id="ch"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="d"></i></div>
       <div id="hm"></div>
       <div id="nums"></div>
       <div id="banner"><b id="banT">撃破</b><span id="banS"></span></div>
-      <div class="pnl" id="vit">
-        <div class="money" id="moneyRow" hidden><small>所持金</small> <b class="num" id="money">800</b></div>
+      <div id="vit">
+        <div id="moneyRow" hidden><small>所持金</small><b id="money">800</b></div>
         <div class="vrow">
-          <b class="num" id="hpN">100</b>
-          <div>
-            <small>体力</small>
-            <div class="seg" id="hpSeg"></div>
-          </div>
-        </div>
-        <div class="vrow ar">
-          <b class="num" id="arN">0</b>
-          <div>
-            <small>アーマー</small>
-            <div class="seg" id="arSeg" style="--c: #9fdcff; width: 0; height: 5px"></div>
-          </div>
+          <div><small>体力</small><b id="hpN">100</b></div>
+          <div class="ar"><small>アーマー</small><b id="arN">0</b></div>
         </div>
       </div>
-      <div class="pnl" id="gun">
-        <div id="slots">
-          <span id="sl1">1 ライフル</span><span id="sl2">2 標準ピストル</span><span id="sl3">3 ナイフ</span
-          ><span id="sl4">4 スモーク</span><span id="sl5">5 フラッシュ</span>
+      <div id="gun">
+        <div id="slots" hidden>
+          <span id="sl1"></span><span id="sl2"></span><span id="sl3"></span><span id="sl4"></span
+          ><span id="sl5"></span>
         </div>
-        <span class="am num" id="mag">25</span> <span id="res">/ 25</span>
-        <div id="ticks"></div>
-        <div id="rlbar"><i id="rlfill"></i></div>
         <div id="rl"></div>
+        <small id="wname">ライフル</small>
+        <div><b id="mag">25</b><span id="res">/ 25</span></div>
       </div>
     </div>
 
@@ -170,13 +127,20 @@
             </div>
           </div>
         </div>
+        <p class="note" id="conn">
+          FPS <b id="fps">-</b
+          ><span id="pcw" hidden>
+            ・ 往復 <b id="rtt">-</b>ms ・ <b id="pc" data-testid="players"></b> ・ 部屋
+            <b id="room-id" data-testid="room-id"></b
+          ></span>
+        </p>
         <h2>遊び方</h2>
         <ol>
           <li>「部屋を作る」で待合室を開き、招待 URL を友達に送る</li>
           <li>集まったら部屋を作った人が「開始する」。足りない人数は Bot が入る</li>
           <li>攻撃側は設置場所(A / B)に装置を置いて爆発させる。防衛側は守るか解除する</li>
           <li>先に5ラウンド取った側の勝ち。4ラウンドで攻守交代</li>
-          <li>右上のFPSが60前後出ないときは、画質を「軽量」に</li>
+          <li>上のFPSが60前後出ないときは、画質を「軽量」に</li>
         </ol>
         <p class="note">PCのブラウザで、マウスとキーボードを使って遊んでください。</p>
       </div>
@@ -215,32 +179,36 @@
         <p class="note" id="lbWait"></p>
       </div>
     </div>
-    <div id="buy" hidden>
+    <div id="buy" role="dialog" aria-modal="true" aria-labelledby="buyT" hidden>
       <div class="bp">
         <div class="bhead">
-          <div>
-            <h2>武器を選ぶ</h2>
-            <p id="buyMsg">
-              購入フェーズ中、出現位置のまわりで買えます。所持金 <b class="num" id="buyMoney">0</b>
-            </p>
-          </div>
-          <button id="bclose">戻る(B)</button>
+          <h2 id="buyT">購入</h2>
+          <b id="buyMoney">0</b>
+          <button class="txt" id="bclose">戻る<kbd>B</kbd></button>
         </div>
-        <div class="grp">サブ</div>
-        <div class="cards" id="cards2"></div>
-        <div class="grp">メイン</div>
+        <h3>メイン</h3>
         <div class="cards" id="cards1"></div>
-        <div class="grp">アーマー</div>
-        <div class="cards" id="cards3"></div>
-        <div class="grp">投げ物</div>
-        <div class="cards" id="cards4"></div>
+        <div class="row3">
+          <section>
+            <h3>サブ</h3>
+            <div class="cards" id="cards2"></div>
+          </section>
+          <section>
+            <h3>アーマー</h3>
+            <div class="cards" id="cards3"></div>
+          </section>
+          <section>
+            <h3>投げ物</h3>
+            <div class="cards" id="cards4"></div>
+          </section>
+        </div>
       </div>
     </div>
     <div id="rules" role="dialog" aria-modal="true" aria-labelledby="rulesT" hidden>
-      <div class="side rl">
+      <div class="rl">
         <div class="bhead">
           <h2 id="rulesT">ルール</h2>
-          <button class="sec" id="rclose">閉じる(H)</button>
+          <button class="txt" id="rclose">閉じる<kbd>H</kbd></button>
         </div>
         <div id="rulesBody"></div>
       </div>

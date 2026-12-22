@@ -10,6 +10,18 @@ export function mkCanvas(w: number, h = w) {
   c.height = h;
   return c;
 }
+/** 画面と看板の文字(index.html で読み込む) */
+export const FONT = '"IBM Plex Sans JP", sans-serif';
+/** 文字のある絵を描く。フォントを読み終えたら、そのフォントで描き直す(起動は待たせない) */
+export function drawWithFont(text: string, draw: () => void) {
+  draw();
+  document.fonts
+    .load(`600 40px ${FONT}`, text)
+    .then((f) => f.length && draw())
+    .catch(() => {
+      /* 読めないときは代わりのフォントのまま */
+    });
+}
 export const ctx2d = (c: HTMLCanvasElement) => c.getContext('2d')!;
 export function toTex(c: HTMLCanvasElement, repeat = true) {
   const t = new THREE.CanvasTexture(c);
@@ -30,19 +42,24 @@ function grain(g: Ctx, w: number, h: number, amp: number) {
 }
 function pair(
   s: number,
+  text: string,
   draw: (g: Ctx, e: Ctx, s: number) => void,
 ): [THREE.CanvasTexture, THREE.CanvasTexture] {
   const a = mkCanvas(s);
   const b = mkCanvas(s);
   const ga = ctx2d(a);
   const gb = ctx2d(b);
-  gb.fillStyle = '#000';
-  gb.fillRect(0, 0, s, s);
-  draw(ga, gb, s);
-  return [toTex(a), toTex(b)];
+  const out: [THREE.CanvasTexture, THREE.CanvasTexture] = [toTex(a), toTex(b)];
+  drawWithFont(text, () => {
+    gb.fillStyle = '#000';
+    gb.fillRect(0, 0, s, s);
+    draw(ga, gb, s);
+    for (const t of out) t.needsUpdate = true;
+  });
+  return out;
 }
 
-export const [wallMap, wallEm] = pair(512, (g, e, s) => {
+export const [wallMap, wallEm] = pair(512, 'NV-07 SECTOR 4', (g, e, s) => {
   g.fillStyle = '#151d36';
   g.fillRect(0, 0, s, s);
   grain(g, s, s, 12);
@@ -78,7 +95,7 @@ export const [wallMap, wallEm] = pair(512, (g, e, s) => {
   g.fillStyle = 'rgba(0,0,0,.6)';
   for (let k = 0; k < 7; k++) g.fillRect(p + 40, p + 46 + k * 22, p - 80, 9);
   g.fillStyle = 'rgba(130,160,220,.28)';
-  g.font = '700 28px sans-serif';
+  g.font = `600 28px ${FONT}`;
   g.fillText('NV-07', 30, p - 28);
   g.fillText('SECTOR 4', p + 30, 60);
   for (const c of [e, g]) {
@@ -92,7 +109,7 @@ export const [wallMap, wallEm] = pair(512, (g, e, s) => {
   e.fillRect(p + 40, p + 46 + 3 * 22, p - 80, 3);
 });
 
-export const [floorMap, floorEm] = pair(512, (g, e, s) => {
+export const [floorMap, floorEm] = pair(512, '', (g, e, s) => {
   g.fillStyle = '#0c1224';
   g.fillRect(0, 0, s, s);
   grain(g, s, s, 10);
@@ -133,7 +150,8 @@ export const [floorMap, floorEm] = pair(512, (g, e, s) => {
   e.fillRect(0, p - 1, s, 2);
 });
 
-export const [contMap, contEm] = pair(512, (g, e, s) => {
+const contNo = 'NV-' + (100 + Math.floor(Math.random() * 800));
+export const [contMap, contEm] = pair(512, contNo, (g, e, s) => {
   g.fillStyle = '#2b1f55';
   g.fillRect(0, 0, s, s);
   for (let x = 0; x < s; x += 24) {
@@ -158,8 +176,8 @@ export const [contMap, contEm] = pair(512, (g, e, s) => {
   g.lineWidth = 24;
   g.strokeRect(12, 12, s - 24, s - 24);
   g.fillStyle = 'rgba(255,255,255,.6)';
-  g.font = '700 34px sans-serif';
-  g.fillText('NV-' + (100 + Math.floor(Math.random() * 800)), 44, 82);
+  g.font = `600 34px ${FONT}`;
+  g.fillText(contNo, 44, 82);
   grain(g, s, s, 14);
   e.strokeStyle = '#ff3aa8';
   e.lineWidth = 4;
@@ -221,60 +239,72 @@ export function textTex(
 ) {
   const c = mkCanvas(w, h);
   const g = ctx2d(c);
-  if (opt.bg) {
-    g.fillStyle = opt.bg;
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#fff';
-    g.lineWidth = 6;
-    g.strokeRect(8, 8, w - 16, h - 16);
-  }
-  g.fillStyle = '#fff';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.shadowColor = '#fff';
-  g.shadowBlur = opt.blur || 0;
-  g.font = `700 ${opt.size || 80}px "Chakra Petch", sans-serif`;
-  g.fillText(text, w / 2, h / 2 + 4);
-  return toTex(c, false);
+  const tex = toTex(c, false);
+  drawWithFont(text, () => {
+    g.clearRect(0, 0, w, h);
+    g.shadowBlur = 0;
+    if (opt.bg) {
+      g.fillStyle = opt.bg;
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#fff';
+      g.lineWidth = 6;
+      g.strokeRect(8, 8, w - 16, h - 16);
+    }
+    g.fillStyle = '#fff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.shadowColor = '#fff';
+    g.shadowBlur = opt.blur || 0;
+    g.font = `600 ${opt.size || 80}px ${FONT}`;
+    g.fillText(text, w / 2, h / 2 + 4);
+    tex.needsUpdate = true;
+  });
+  return tex;
 }
 
 export function hexTex(letter: string, sub?: string) {
   const s = 512;
   const c = mkCanvas(s);
   const g = ctx2d(c);
-  g.strokeStyle = 'rgba(255,255,255,.28)';
-  g.lineWidth = 2;
-  const r = 22;
-  const hh = Math.sqrt(3) * r;
-  for (let y = 0; y < s + hh; y += hh)
-    for (let x = 0, k = 0; x < s + r * 2; x += r * 1.5, k++) {
-      const cy = y + (k % 2 ? hh / 2 : 0);
-      g.beginPath();
-      for (let i = 0; i < 7; i++) {
-        const a = (Math.PI / 3) * i;
-        g.lineTo(x + Math.cos(a) * r * 0.92, cy + Math.sin(a) * r * 0.92);
+  const tex = toTex(c, false);
+  drawWithFont(letter + (sub ?? ''), () => {
+    g.clearRect(0, 0, s, s);
+    g.shadowBlur = 0;
+    g.strokeStyle = 'rgba(255,255,255,.28)';
+    g.lineWidth = 2;
+    const r = 22;
+    const hh = Math.sqrt(3) * r;
+    for (let y = 0; y < s + hh; y += hh)
+      for (let x = 0, k = 0; x < s + r * 2; x += r * 1.5, k++) {
+        const cy = y + (k % 2 ? hh / 2 : 0);
+        g.beginPath();
+        for (let i = 0; i < 7; i++) {
+          const a = (Math.PI / 3) * i;
+          g.lineTo(x + Math.cos(a) * r * 0.92, cy + Math.sin(a) * r * 0.92);
+        }
+        g.stroke();
       }
-      g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.08)';
+    g.fillRect(0, 0, s, s);
+    g.strokeStyle = '#fff';
+    g.lineWidth = 10;
+    g.setLineDash([30, 18]);
+    g.strokeRect(10, 10, s - 20, s - 20);
+    g.setLineDash([]);
+    g.fillStyle = '#fff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.shadowColor = '#fff';
+    g.shadowBlur = 20;
+    g.font = `600 ${sub ? 150 : 230}px ${FONT}`;
+    g.fillText(letter, s / 2, s / 2 - (sub ? 20 : 0));
+    if (sub) {
+      g.font = `600 46px ${FONT}`;
+      g.fillText(sub, s / 2, s / 2 + 90);
     }
-  g.fillStyle = 'rgba(255,255,255,.08)';
-  g.fillRect(0, 0, s, s);
-  g.strokeStyle = '#fff';
-  g.lineWidth = 10;
-  g.setLineDash([30, 18]);
-  g.strokeRect(10, 10, s - 20, s - 20);
-  g.setLineDash([]);
-  g.fillStyle = '#fff';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.shadowColor = '#fff';
-  g.shadowBlur = 20;
-  g.font = `700 ${sub ? 150 : 230}px "Chakra Petch", sans-serif`;
-  g.fillText(letter, s / 2, s / 2 - (sub ? 20 : 0));
-  if (sub) {
-    g.font = '700 46px "Chakra Petch", sans-serif';
-    g.fillText(sub, s / 2, s / 2 + 90);
-  }
-  return toTex(c, false);
+    tex.needsUpdate = true;
+  });
+  return tex;
 }
 
 export const beamTex = (() => {

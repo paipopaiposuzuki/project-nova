@@ -110,7 +110,7 @@ function spectate(): ReturnType<typeof remoteEye> {
   hideRemote(specId);
   $('spec').hidden = !a;
   if (!a) return null;
-  $('spec').textContent = `観戦中:${a.name} ・ クリックで切り替え`;
+  $('spec').textContent = `観戦中:${a.name}(クリックで切り替え)`;
   return remoteEye(a.id);
 }
 

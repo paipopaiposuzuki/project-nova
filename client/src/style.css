@@ -1,16 +1,20 @@
-/* 試作(reference/nova-prototype.html)の CSS をそのまま移したもの */
+/* 画面表示。色と大きさは下の変数にまとめる。枠・光る文字・斜めの角は使わない(ネオンはゲームの中の世界だけ) */
 :root {
   color-scheme: dark;
-  --ink: #e8f1ff;
-  --dim: #8a9bba;
+  --font: 'IBM Plex Sans JP', system-ui, sans-serif;
+  --ink: #f4f7fb;
+  --dim: #a3aebf;
   --cy: #2ee6ff;
   --mg: #ff3aa8;
   --or: #ff8a2a;
-  --hd: #ffd23f;
+  /* 敵(体の色と同じ黄) */
+  --en: #ffd21f;
   /* 頭への命中。敵の体の黄と見分けられる色 */
   --hs: #ff8ae0;
   --glass: rgba(7, 12, 26, 0.72);
-  --line: rgba(46, 230, 255, 0.22);
+  --line: rgba(255, 255, 255, 0.14);
+  /* 明るい背景の上でも読めるようにする影 */
+  --shade: 0 0 2px rgba(0, 0, 0, 0.9), 0 1px 5px rgba(0, 0, 0, 0.75);
 }
 * {
   box-sizing: border-box;
@@ -22,20 +26,26 @@ body {
   margin: 0;
   background: #04060d;
   color: var(--ink);
-  font:
-    15px/1.55 'Zen Kaku Gothic New',
-    system-ui,
-    sans-serif;
+  font: 15px/1.55 var(--font);
+  font-variant-numeric: tabular-nums;
   overflow: hidden;
 }
-.num,
-h1 {
-  font-family: 'Chakra Petch', system-ui, sans-serif;
+b,
+strong,
+h1,
+h2,
+h3 {
+  font-weight: 600;
 }
 button,
 input {
   font: inherit;
   color: inherit;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
 }
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -51,23 +61,23 @@ input {
   pointer-events: none;
   z-index: 2;
   transition: opacity 0.3s;
+  text-shadow: var(--shade);
 }
 body.menu #hud {
   opacity: 0;
 }
-.pnl {
-  position: absolute;
-  background: var(--glass);
-  border: 1px solid var(--line);
-  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
-  backdrop-filter: blur(6px);
+#hud small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--dim);
 }
 #ch {
   position: absolute;
   left: 50%;
   top: 50%;
   --g: 6px;
-  filter: drop-shadow(0 0 3px rgba(46, 230, 255, 0.8));
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
 }
 #ch i {
   position: absolute;
@@ -126,7 +136,6 @@ body.menu #hud {
   height: 34px;
   background: linear-gradient(var(--c) 0 28%, transparent 28% 72%, var(--c) 72%);
   transform: rotate(45deg);
-  filter: drop-shadow(0 0 4px var(--c));
 }
 #hm::after {
   transform: rotate(-45deg);
@@ -144,12 +153,8 @@ body.menu #hud {
   position: absolute;
   left: 0;
   top: 0;
-  font:
-    700 20px 'Chakra Petch',
-    sans-serif;
-  text-shadow:
-    0 0 8px currentColor,
-    0 2px 2px #000;
+  font-weight: 600;
+  font-size: 20px;
   white-space: nowrap;
   will-change: transform;
 }
@@ -163,23 +168,13 @@ body.menu #hud {
 }
 #banner b {
   display: block;
-  font:
-    700 34px/1 'Chakra Petch',
-    'Zen Kaku Gothic New',
-    sans-serif;
-  color: #fff;
-  text-shadow:
-    0 0 18px var(--or),
-    0 0 4px var(--or);
+  font-size: 26px;
+  line-height: 1.2;
 }
 #banner span {
   display: block;
-  margin-top: 6px;
-  font:
-    600 15px 'Zen Kaku Gothic New',
-    sans-serif;
+  margin-top: 4px;
   color: var(--hs);
-  text-shadow: 0 0 10px rgba(255, 138, 224, 0.6);
 }
 #banner.on {
   animation: ban 1.3s ease-out forwards;
@@ -187,256 +182,165 @@ body.menu #hud {
 @keyframes ban {
   0% {
     opacity: 0;
-    transform: translateX(-50%) scale(1.5);
   }
-  12% {
-    opacity: 1;
-    transform: translateX(-50%) scale(1);
-  }
+  10%,
   75% {
     opacity: 1;
   }
   100% {
     opacity: 0;
-    transform: translateX(-50%) translateY(-10px);
   }
 }
-#compass {
+/* つながっていないときだけ出る */
+#net {
   position: absolute;
   left: 50%;
-  top: 16px;
-  width: min(520px, 60vw);
-  height: 34px;
+  top: 84px;
   transform: translateX(-50%);
-  overflow: hidden;
-  -webkit-mask: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
-  mask: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  font-size: 14px;
 }
-#cstrip {
+#mmc {
   position: absolute;
-  left: 0;
-  top: 0;
-  height: 100%;
-  will-change: transform;
+  left: 20px;
+  top: 20px;
+  width: 160px;
+  height: 160px;
+  opacity: 0.9;
 }
-#cstrip span {
-  position: absolute;
-  top: 4px;
-  transform: translateX(-50%);
-  font:
-    600 12px 'Chakra Petch',
-    sans-serif;
-  color: var(--dim);
-}
-#cstrip span.c {
-  color: var(--ink);
-  font-size: 15px;
-  top: 2px;
-}
-#cstrip i {
-  position: absolute;
-  bottom: 2px;
-  width: 1px;
-  height: 7px;
-  background: rgba(232, 241, 255, 0.45);
-}
-#cneedle {
+#rnd {
   position: absolute;
   left: 50%;
-  bottom: 0;
-  width: 0;
-  height: 0;
-  border: 6px solid transparent;
-  border-bottom-color: var(--cy);
+  top: 14px;
   transform: translateX(-50%);
+  text-align: center;
 }
-#mode {
-  position: absolute;
-  left: 50%;
-  top: 54px;
-  transform: translateX(-50%);
-  font-size: 12px;
-  color: var(--dim);
-  letter-spacing: 0.04em;
-}
-#mode b {
-  color: var(--cy);
-  font:
-    600 13px 'Chakra Petch',
-    sans-serif;
-}
-#mm {
-  left: 16px;
-  top: 16px;
-  padding: 8px;
-}
-#mm canvas {
-  display: block;
-  width: 180px;
-  height: 180px;
-}
-#stats {
-  right: 16px;
-  top: 16px;
-  margin: 0;
-  padding: 12px 16px 12px 18px;
+#rnd .sc {
   display: grid;
-  grid-template-columns: auto auto;
-  gap: 3px 18px;
-  font-size: 12px;
+  grid-template-columns: 1.5em 4em 1.5em;
+  align-items: baseline;
+  justify-content: center;
+  gap: 14px;
+  font-size: 24px;
+  line-height: 1.3;
 }
-#stats dt {
-  color: var(--dim);
+#phT {
+  font-size: 30px;
 }
-#stats dd {
-  margin: 0;
-  text-align: right;
-  font:
-    600 14px 'Chakra Petch',
-    sans-serif;
+#scU {
+  color: var(--cy);
+}
+#scE {
+  color: var(--en);
+}
+#phL {
+  font-size: 14px;
+  color: var(--ink);
+}
+#rnd.planted #phT,
+#rnd.planted #phL {
+  color: var(--or);
 }
 #feed {
   position: absolute;
-  right: 16px;
-  top: 190px;
+  right: 24px;
+  top: 20px;
   display: grid;
-  gap: 5px;
+  gap: 4px;
   justify-items: end;
+  font-size: 14px;
 }
 #feed div {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
-  background: rgba(7, 12, 26, 0.8);
-  padding: 4px 12px;
-  font-size: 13px;
-  border-right: 3px solid var(--or);
-  clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%);
 }
 #feed em {
   font-style: normal;
-  color: var(--cy);
-  font-family: 'Chakra Petch', sans-serif;
+  color: var(--dim);
 }
-#feed svg {
-  width: 14px;
-  height: 14px;
-  fill: var(--hs);
+#feed .al {
+  color: var(--cy);
+}
+#feed .en {
+  color: var(--en);
+}
+#feed .me {
+  font-weight: 600;
+}
+#feed i {
+  font-style: normal;
+  color: var(--hs);
 }
 #vit {
-  left: 16px;
-  bottom: 16px;
-  padding: 12px 18px 14px;
-  width: 260px;
+  position: absolute;
+  left: 24px;
+  bottom: 20px;
 }
 .vrow {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: end;
-  gap: 14px;
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
 }
-.vrow + .vrow {
-  margin-top: 8px;
-}
-.vrow b {
-  font:
-    600 38px/1 'Chakra Petch',
-    sans-serif;
-  min-width: 2.2ch;
-}
-.vrow.ar b {
-  font-size: 22px;
-  color: #9fdcff;
-}
-.vrow small {
+#vit b,
+#gun b {
   display: block;
-  font-size: 11px;
-  color: var(--dim);
-  margin-bottom: 4px;
+  font-size: 40px;
+  line-height: 1.1;
 }
-.seg {
-  height: 8px;
-  background: repeating-linear-gradient(
-    90deg,
-    var(--c, var(--cy)) 0 calc(10% - 3px),
-    transparent calc(10% - 3px) 10%
-  );
-  filter: drop-shadow(0 0 4px var(--c, var(--cy)));
+#vit .ar b {
+  font-size: 26px;
+  line-height: 1.35;
+}
+#vit #moneyRow {
+  margin-bottom: 10px;
+}
+#moneyRow[hidden] {
+  display: none;
+}
+#vit #moneyRow b {
+  font-size: 22px;
 }
 #gun {
-  right: 16px;
-  bottom: 16px;
-  padding: 12px 18px 14px;
-  width: 290px;
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
   text-align: right;
 }
-#slots {
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
-  margin-bottom: 8px;
-}
-#slots span {
-  font-size: 11px;
-  padding: 2px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--dim);
-}
-#slots span.on {
-  border-color: var(--cy);
+#gun small {
+  font-size: 15px;
   color: var(--ink);
-  box-shadow: 0 0 8px rgba(46, 230, 255, 0.35) inset;
 }
-#gun .am {
-  font:
-    600 48px/1 'Chakra Petch',
-    sans-serif;
-  text-shadow: 0 0 14px rgba(46, 230, 255, 0.45);
+#gun b {
+  display: inline-block;
 }
-#gun .am.low {
+#gun b.low {
   color: var(--or);
-  text-shadow: 0 0 14px rgba(255, 138, 42, 0.6);
 }
 #res {
-  font:
-    500 18px 'Chakra Petch',
-    sans-serif;
+  margin-left: 8px;
+  font-size: 18px;
   color: var(--dim);
 }
-#ticks {
-  display: flex;
-  gap: 2px;
-  justify-content: flex-end;
-  margin-top: 8px;
-  height: 12px;
-}
-#ticks i {
-  width: 4px;
-  height: 12px;
-  background: var(--cy);
-  box-shadow: 0 0 4px var(--cy);
-}
-#ticks i.e {
-  background: rgba(255, 255, 255, 0.12);
-  box-shadow: none;
-}
-#rlbar {
-  height: 3px;
-  margin-top: 8px;
-  background: rgba(255, 255, 255, 0.08);
-}
-#rlbar i {
-  display: block;
-  height: 100%;
-  width: 0;
-  background: var(--hd);
-  box-shadow: 0 0 8px var(--hd);
-}
 #rl {
-  font-size: 12px;
-  color: var(--hd);
-  min-height: 1.3em;
-  margin-top: 4px;
+  font-size: 14px;
+}
+/* 持ち替えた直後と購入中だけ出る */
+#slots {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+#slots[hidden],
+#slots span:empty {
+  display: none;
+}
+#slots span.on {
+  color: var(--ink);
+  font-weight: 600;
 }
 #scope {
   position: absolute;
@@ -448,6 +352,62 @@ body.menu #hud {
   inset: 0;
   width: 100%;
   height: 100%;
+}
+#act {
+  position: absolute;
+  left: 50%;
+  top: 58%;
+  transform: translateX(-50%);
+  width: 200px;
+  text-align: center;
+}
+#act small {
+  margin-bottom: 6px;
+  color: var(--ink);
+}
+#act .bar {
+  height: 3px;
+  background: rgba(255, 255, 255, 0.25);
+}
+#act .bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: #fff;
+}
+#hint {
+  position: absolute;
+  left: 50%;
+  bottom: 120px;
+  transform: translateX(-50%);
+  font-size: 15px;
+  white-space: nowrap;
+}
+#spec {
+  position: absolute;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  font-size: 15px;
+  white-space: nowrap;
+}
+#rend {
+  position: absolute;
+  left: 50%;
+  top: 28%;
+  transform: translateX(-50%);
+  text-align: center;
+  white-space: nowrap;
+}
+#rend b {
+  display: block;
+  font-size: 40px;
+  line-height: 1.2;
+}
+#rend span {
+  display: block;
+  margin-top: 6px;
+  font-size: 16px;
 }
 #ov {
   position: fixed;
@@ -482,27 +442,22 @@ body:not(.menu) #ov {
 }
 .logo small {
   display: block;
-  font:
-    600 14px 'Chakra Petch',
-    sans-serif;
+  font-weight: 600;
+  font-size: 14px;
   color: var(--cy);
   letter-spacing: 0.3em;
   margin-bottom: 6px;
 }
 h1 {
-  font-weight: 700;
+  font-weight: 600;
   font-size: clamp(72px, 11vw, 150px);
   line-height: 0.9;
   margin: 0;
   color: #fff;
-  text-shadow:
-    0 0 30px rgba(46, 230, 255, 0.7),
-    0 0 4px rgba(46, 230, 255, 0.9);
 }
 h1 i {
   font-style: normal;
   color: var(--mg);
-  text-shadow: 0 0 30px rgba(255, 58, 168, 0.8);
 }
 .tag {
   font-size: 17px;
@@ -520,11 +475,9 @@ h1 i {
   border: 0;
   background: var(--cy);
   color: #031018;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 19px;
   cursor: pointer;
-  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 0 100%);
-  box-shadow: 0 0 30px rgba(46, 230, 255, 0.6);
   transition: filter 0.15s;
 }
 #go:hover {
@@ -533,14 +486,6 @@ h1 i {
 #go:disabled {
   opacity: 0.5;
   cursor: wait;
-}
-#go:focus-visible,
-.card:focus-visible,
-#bclose:focus-visible,
-input:focus-visible,
-.q button:focus-visible {
-  outline: 3px solid #fff;
-  outline-offset: 3px;
 }
 .keys {
   display: flex;
@@ -557,26 +502,21 @@ input:focus-visible,
   gap: 7px;
 }
 kbd {
-  font:
-    600 12px 'Chakra Petch',
-    sans-serif;
-  padding: 2px 7px;
-  border: 1px solid rgba(46, 230, 255, 0.45);
+  font: inherit;
+  font-weight: 600;
   color: var(--cy);
-  background: rgba(46, 230, 255, 0.08);
 }
 .side {
   background: var(--glass);
   border: 1px solid var(--line);
   padding: 24px 26px;
-  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
   backdrop-filter: blur(8px);
 }
 .side h2 {
   font-size: 14px;
   color: var(--cy);
   margin: 0 0 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .side h2 + * {
   margin-bottom: 22px;
@@ -590,9 +530,8 @@ label.sl {
   font-size: 14px;
 }
 label.sl output {
-  font:
-    600 14px 'Chakra Petch',
-    sans-serif;
+  font-weight: 600;
+  font-size: 14px;
   text-align: right;
 }
 input[type='range'] {
@@ -644,278 +583,109 @@ input[type='range'] {
   z-index: 6;
   display: grid;
   place-items: center;
-  padding: 20px;
-  background: radial-gradient(ellipse at 50% 30%, rgba(10, 20, 45, 0.86), rgba(3, 5, 12, 0.94));
+  padding: 24px;
+  background: rgba(4, 6, 13, 0.88);
 }
 #buy[hidden] {
   display: none;
+}
+/* 購入画面の上には、得点と残り時間だけを残す */
+body:has(#buy:not([hidden])) #hud {
+  z-index: 7;
+}
+body:has(#buy:not([hidden])) #hud > :not(#rnd) {
+  visibility: hidden;
 }
 .bp {
   width: min(1080px, 100%);
   max-height: 100%;
   overflow: auto;
+  padding: 4px;
 }
 .bhead {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px 20px;
-  align-items: end;
-  justify-content: space-between;
-  margin-bottom: 20px;
+  align-items: baseline;
+  gap: 20px;
+  margin-bottom: 12px;
 }
 .bhead h2 {
-  font:
-    700 30px/1 'Chakra Petch',
-    'Zen Kaku Gothic New',
-    sans-serif;
   margin: 0;
-  text-shadow: 0 0 16px rgba(46, 230, 255, 0.5);
+  font-size: 28px;
+  line-height: 1.2;
 }
-.bhead p {
-  color: var(--dim);
-  font-size: 13px;
-  margin: 6px 0 0;
+#buyMoney {
+  font-size: 22px;
 }
-#bclose {
+/* 文字だけの操作 */
+button.txt {
   min-height: 44px;
-  padding: 0 20px;
-  border: 1px solid var(--line);
-  background: rgba(46, 230, 255, 0.08);
+  margin-left: auto;
+  padding: 0 4px;
+  border: 0;
+  background: none;
   cursor: pointer;
 }
-.grp {
-  font-size: 13px;
+button.txt:hover {
   color: var(--cy);
-  margin: 18px 0 10px;
-  font-weight: 700;
+}
+button.txt kbd {
+  margin-left: 8px;
+}
+.bp h3 {
+  margin: 16px 0 6px;
+  font-size: 14px;
+  color: var(--dim);
 }
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+.row3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 40px;
 }
 .card {
-  position: relative;
   display: grid;
-  gap: 4px;
+  align-content: end;
+  gap: 2px;
+  padding: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
   text-align: left;
-  padding: 12px 16px 16px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: linear-gradient(160deg, rgba(20, 32, 62, 0.9), rgba(8, 12, 26, 0.95));
   cursor: pointer;
-  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
-  transition:
-    border-color 0.12s,
-    transform 0.12s;
+  transition: background 0.12s;
 }
-.card:hover {
-  border-color: var(--cy);
-  transform: translateY(-2px);
-}
-.card.eq {
-  border-color: var(--cy);
-  box-shadow:
-    0 0 0 1px var(--cy) inset,
-    0 0 24px rgba(46, 230, 255, 0.25) inset;
+.card:hover,
+.card:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
 }
 .card img {
   width: 100%;
   aspect-ratio: 12/5;
   object-fit: contain;
-  filter: drop-shadow(0 0 10px rgba(46, 230, 255, 0.35));
-}
-.card .top {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
 }
 .card strong {
-  font-size: 18px;
-}
-.cp {
-  font:
-    600 20px 'Chakra Petch',
-    sans-serif;
-  color: var(--cy);
-}
-.eqb {
-  font-size: 11px;
-  color: #031018;
-  background: var(--cy);
-  padding: 1px 7px;
-  position: absolute;
-  left: 12px;
-  top: 10px;
-}
-.bar {
-  display: grid;
-  grid-template-columns: 3em minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--dim);
-}
-.bar b {
-  display: block;
-  height: 5px;
-  background: rgba(255, 255, 255, 0.08);
-}
-.bar i {
-  display: block;
-  height: 100%;
-  background: var(--cy);
-  box-shadow: 0 0 6px var(--cy);
-}
-/* ---------- フェーズ3で足した表示(試作の色と枠を使う) ---------- */
-#rnd {
-  left: 50%;
-  top: 76px;
-  transform: translateX(-50%);
-  padding: 6px 22px 8px;
-  text-align: center;
-  min-width: 240px;
-}
-#rnd .sc {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-}
-#rnd .sc b {
-  font:
-    600 28px/1 'Chakra Petch',
-    sans-serif;
-}
-#rnd .sc i {
-  font-style: normal;
-  color: var(--dim);
-}
-#rnd .us {
-  font-size: 12px;
-  color: var(--cy);
-}
-#rnd .en {
-  font-size: 12px;
-  color: var(--or);
-}
-#rnd .sc b#scU {
-  color: var(--cy);
-  text-shadow: 0 0 10px rgba(46, 230, 255, 0.5);
-}
-#rnd .sc b#scE {
-  color: var(--or);
-  text-shadow: 0 0 10px rgba(255, 138, 42, 0.5);
-}
-#rnd .ph {
-  font-size: 12px;
-  color: var(--dim);
-  margin-top: 2px;
-}
-#rnd .ph b {
-  font:
-    600 15px 'Chakra Petch',
-    sans-serif;
-  color: var(--ink);
-}
-#rnd.planted .ph b {
-  color: var(--or);
-}
-#act {
-  position: absolute;
-  left: 50%;
-  top: 58%;
-  transform: translateX(-50%);
-  width: 240px;
-  text-align: center;
-}
-#act small {
-  display: block;
-  font-size: 13px;
-  color: var(--cy);
-  margin-bottom: 5px;
-  text-shadow: 0 0 8px rgba(255, 210, 63, 0.5);
-}
-#act .bar {
-  height: 6px;
-  background: rgba(255, 255, 255, 0.1);
-}
-#act .bar i {
-  display: block;
-  height: 100%;
-  width: 0;
-  background: var(--cy);
-  box-shadow: 0 0 8px var(--cy);
-}
-#hint {
-  position: absolute;
-  left: 50%;
-  bottom: 120px;
-  transform: translateX(-50%);
-  font-size: 14px;
-  color: #c9d6ee;
-  text-shadow: 0 1px 3px #000;
-  white-space: nowrap;
-}
-#hint kbd {
-  margin: 0 3px;
-}
-#rend {
-  position: absolute;
-  left: 50%;
-  top: 30%;
-  transform: translateX(-50%);
-  text-align: center;
-}
-#rend b {
-  display: block;
-  font:
-    700 44px/1.1 'Chakra Petch',
-    'Zen Kaku Gothic New',
-    sans-serif;
-  color: #fff;
-  text-shadow:
-    0 0 22px var(--cy),
-    0 0 4px var(--cy);
-}
-#rend.lose b {
-  text-shadow:
-    0 0 22px var(--mg),
-    0 0 4px var(--mg);
-}
-#rend span {
-  display: block;
-  margin-top: 8px;
   font-size: 16px;
-  color: var(--ink);
 }
-.money {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-bottom: 6px;
-}
-.money small {
-  font-size: 11px;
+.card .cp {
+  font-size: 14px;
   color: var(--dim);
 }
-.money b {
-  font:
-    600 20px 'Chakra Petch',
-    sans-serif;
-  color: var(--hd);
-  text-shadow: 0 0 10px rgba(255, 210, 63, 0.4);
+.card.eq strong,
+.card.eq .cp {
+  color: var(--cy);
+}
+.card .arm {
+  font-size: 30px;
+  font-weight: 600;
 }
 .card:disabled {
   opacity: 0.38;
   cursor: not-allowed;
   transform: none;
-}
-.card .arm {
-  font:
-    600 28px 'Chakra Petch',
-    sans-serif;
-  color: #9fdcff;
-  padding: 8px 0;
 }
 /* ---------- フェーズ4:入口・待合室・投げ物の効果・観戦 ---------- */
 label.nm {
@@ -997,9 +767,8 @@ button.sec:disabled {
   background: rgba(7, 12, 26, 0.8);
   border: 1px solid var(--line);
   color: var(--cy);
-  font:
-    600 14px 'Chakra Petch',
-    monospace;
+  font-weight: 600;
+  font-size: 14px;
 }
 .teams {
   display: grid;
@@ -1034,7 +803,7 @@ button.sec:disabled {
   font-size: 14px;
 }
 .tm li.me {
-  color: var(--hd);
+  color: var(--cy);
 }
 .tm li.bot {
   color: var(--dim);
@@ -1046,11 +815,9 @@ button.sec:disabled {
   border: 0;
   background: var(--cy);
   color: #031018;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 17px;
   cursor: pointer;
-  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 0 100%);
-  box-shadow: 0 0 24px rgba(46, 230, 255, 0.5);
 }
 #lbStart[hidden] {
   display: none;
@@ -1070,27 +837,6 @@ button.sec:disabled {
   pointer-events: none;
   background: #6d7590;
   opacity: 0;
-}
-#spec {
-  position: absolute;
-  left: 50%;
-  top: 132px;
-  transform: translateX(-50%);
-  font-size: 14px;
-  color: var(--ink);
-  background: var(--glass);
-  border: 1px solid var(--line);
-  padding: 6px 16px;
-}
-#slots span:empty {
-  display: none;
-}
-/* 枠が5つになったので、名前は折り返さず、行ごと折り返す */
-#slots {
-  flex-wrap: wrap;
-}
-#slots span {
-  white-space: nowrap;
 }
 /* ---------- Bot の強さとルール画面(試作の色と枠を使う) ---------- */
 .q.lv {
@@ -1130,18 +876,18 @@ button.sec:disabled {
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(3, 5, 12, 0.82);
+  background: rgba(4, 6, 13, 0.97);
 }
 #rules[hidden] {
   display: none;
 }
 #rules .rl {
+  padding: 24px 26px;
   display: flex;
   flex-direction: column;
   width: min(980px, 100%);
   /* 画面に収め、はみ出す分は中身(#rulesBody)をスクロールする */
   max-height: calc(100vh - 40px);
-  background: rgba(7, 12, 26, 0.94);
 }
 #rules .bhead {
   flex: none;
@@ -1166,7 +912,7 @@ button.sec:disabled {
 #rulesBody h3 {
   margin: 0 0 8px;
   font-size: 15px;
-  color: var(--cy);
+  color: var(--ink);
 }
 #rulesBody ul {
   margin: 0;
@@ -1201,7 +947,7 @@ button.sec:disabled {
   white-space: nowrap;
 }
 .rt tbody th {
-  font-weight: 700;
+  font-weight: 600;
 }
 .rt td {
   font-variant-numeric: tabular-nums;

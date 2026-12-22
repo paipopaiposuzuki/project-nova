@@ -29,7 +29,7 @@
   - `rules.ts` ルール画面(H キー)/ `rulebook.ts` その中身。数値は shared の定数から作り、手で書かない(`client/test/` でテスト)
   - `state.ts` 状態 / `input.ts` 入力 / `session.ts` 接続・予測・入力の送信(オフライン時は手元で計算)/ `weapon.ts` 射撃と動きの演出 / `main.ts` 起動と毎フレーム
   - 開発中(`npm run dev`)は `window.__nova` から状態を読める。`?render=0` で描画を止められる(自動テスト用)
-- `reference/nova-prototype.html` — 試作。見た目・武器モデル・演出・HUD は確定。分割して流用し、作り直さない
+- `reference/nova-prototype.html` — 試作。見た目・武器モデル・演出は確定。分割して流用し、作り直さない(画面表示は改良2で変えた。`docs/design.md`「画面表示」)
 - `e2e/run.mjs` — 往復200msの遅延を模擬したサーバーとクライアントを起動し、ヘッドレスブラウザ2つで Bot の補充・購入・予測・巻き戻し判定・ラウンド進行・設置と解除・武器の受け渡し・試合の最後まで・ナイフ・投げ物・待合室・Bot の強さ・ルール画面・観戦を確かめる(`e2e/duel-lib.mjs` は道具)
 
 ## コマンド
@@ -40,6 +40,7 @@
 - `npm run check` — lint + 整形チェック + 型チェック + 単体テスト(コミット前に通す)
 - `npm test` / `npm run typecheck` / `npm run lint` / `npm run format`
 - `npm run e2e` — 2クライアントの動作確認(ポート 2567 と 5173 を使う。`LATENCY=0` などで遅延を変えられる)
+- `node e2e/screens.mjs` — 購入・戦闘・設置・結果などの画面を2つの大きさで調べる(文字の重なりと切れ、戦闘中にいつも出る表示)。`OUT=フォルダ` を付けると画像も残す(遅い)
 - `node e2e/visibility.mjs` — 敵の見え方(明暗比と色差)を8条件で測る。色や光を変えたら確かめる
 
 ## 決まりごと

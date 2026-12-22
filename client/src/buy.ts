@@ -1,9 +1,8 @@
-/** 購入画面(試作と同じ。お金と購入フェーズはフェーズ3で入れる)。 */
+/** 購入画面。品物は絵・名前・値段だけを出し、くわしい数値はルール画面に任せる。 */
 import * as THREE from 'three';
 import {
   GRENADES,
   SHOP,
-  UTILITY,
   WEAPONS,
   WEAPON_IDS,
   armorAfterBuy,
@@ -15,7 +14,7 @@ import { S } from './audio.ts';
 import { lock } from './input.ts';
 import { buyItem } from './session.ts';
 import { G, self, sim, world } from './state.ts';
-import { $, V3, clamp } from './util.ts';
+import { $, V3 } from './util.ts';
 import { buildItem } from './viewmodel.ts';
 
 let thumbs: Partial<Record<ItemId, string>> = {};
@@ -79,49 +78,47 @@ function canBuy(item: ShopItem): boolean {
 }
 
 let shownKey = '';
+const keyNow = () => {
+  const s = sim();
+  return `${self.money}/${s.w1}/${s.w2}/${self.armor}/${s.nSmoke}/${s.nFlash}/${world.round?.phase}`;
+};
+const priceText = (k: ShopItem) => (world.online && priceOf(k) ? priceOf(k).toLocaleString() : '無料');
+
+/** 1つの品物:絵・名前・値段だけ。持っているものは値段の代わりに note を出す */
+function card(k: ShopItem, name: string, picture: string, note: string) {
+  return `<button class="card${note ? ' eq' : ''}" data-k="${k}"${canBuy(k) ? '' : ' disabled'}>${picture}<strong>${name}</strong><span class="cp">${note || priceText(k)}</span></button>`;
+}
+const thumb = (k: ItemId) => (thumbs[k] ? `<img src="${thumbs[k]}" alt="">` : '');
+
 function renderCards() {
   const s = sim();
-  shownKey = `${self.money}/${s.w1}/${s.w2}/${self.armor}/${s.nSmoke}/${s.nFlash}/${world.round?.phase}`;
-  $('buyMoney').textContent = world.online ? self.money.toLocaleString() : '練習場は無料';
-  const price = (p: number) => (!world.online ? '無料' : p ? p.toLocaleString() : '無料');
-  for (const slot of [1, 2] as const) {
+  shownKey = keyNow();
+  // 描き直しても、キーボードで選んでいた品物を選んだままにする
+  const focused = (document.activeElement as HTMLElement | null)?.dataset?.k;
+  $('buyMoney').textContent = world.online ? self.money.toLocaleString() : '';
+  for (const slot of [1, 2] as const)
     $('cards' + slot).innerHTML = WEAPON_IDS.filter((k) => WEAPONS[k].slot === slot)
       .map((k) => {
-        const w = WEAPONS[k];
-        const eq = (w.slot === 1 ? s.w1 : s.w2) === WEAPON_IDS.indexOf(k);
-        const bars: [string, number][] = [
-          ['威力', (w.body * (w.pellets || 1)) / 120],
-          ['連射', w.rate / 13],
-          ['精度', 1 - w.spread / 0.09],
-        ];
-        return `<button class="card${eq ? ' eq' : ''}" data-k="${k}"${canBuy(k) ? '' : ' disabled'}>${eq ? '<span class="eqb">装備中</span>' : ''}${thumbs[k] ? `<img src="${thumbs[k]}" alt="">` : ''}<span class="top"><strong>${w.name}</strong><span class="cp">${price(w.price)}</span></span>${bars.map(([n, v]) => `<span class="bar">${n}<b><i style="width:${Math.round(clamp(v, 0.05, 1) * 100)}%"></i></b></span>`).join('')}</button>`;
+        const have = (slot === 1 ? s.w1 : s.w2) === WEAPON_IDS.indexOf(k);
+        return card(k, WEAPONS[k].name, thumb(k), have ? '装備中' : '');
       })
       .join('');
-  }
   $('cards3').innerHTML = (['lightArmor', 'fullArmor'] as const)
     .map((k) => {
       const a = SHOP[k].armor;
-      const eq = self.armor >= a;
-      return `<button class="card${eq ? ' eq' : ''}" data-k="${k}"${canBuy(k) ? '' : ' disabled'}>${eq ? '<span class="eqb">装備中</span>' : ''}<span class="arm">+${a}</span><span class="top"><strong>${k === 'lightArmor' ? 'ライトアーマー' : 'フルアーマー'}</strong><span class="cp">${price(SHOP[k].price)}</span></span><span class="bar">耐久<b><i style="width:${a * 2}%"></i></b></span></button>`;
+      const name = k === 'lightArmor' ? 'ライト' : 'フル';
+      return card(k, name, `<span class="arm">+${a}</span>`, self.armor >= a ? '装備中' : '');
     })
     .join('');
-  renderNades();
-}
-
-function renderNades() {
-  const s = sim();
-  const price = (p: number) => (!world.online ? '無料' : p.toLocaleString());
   $('cards4').innerHTML = (['smoke', 'flash'] as const)
     .map((k) => {
       const have = k === 'smoke' ? s.nSmoke : s.nFlash;
       const max = SHOP[k].max;
-      const desc =
-        k === 'smoke'
-          ? `直径${UTILITY.smoke.diameter}m・${UTILITY.smoke.duration}秒`
-          : `向いた相手を最大${UTILITY.flash.maxBlind}秒盲目に`;
-      return `<button class="card${have ? ' eq' : ''}" data-k="${k}"${canBuy(k) ? '' : ' disabled'}>${have ? `<span class="eqb">${have} / ${max}</span>` : ''}${thumbs[k] ? `<img src="${thumbs[k]}" alt="">` : ''}<span class="top"><strong>${GRENADES[k].name}</strong><span class="cp">${price(SHOP[k].price)}</span></span><span class="bar">${desc}</span></button>`;
+      const name = GRENADES[k].name + (have ? ` ×${have}` : '');
+      return card(k, name, thumb(k), have >= max ? 'これ以上持てない' : '');
     })
     .join('');
+  if (focused) $('buy').querySelector<HTMLElement>(`[data-k="${focused}"]`)?.focus();
 }
 
 /** 開いている間、お金や装備が変わったら描き直す。購入フェーズが終わったら閉じる */
@@ -132,11 +129,7 @@ export function refreshBuy() {
     lock();
     return;
   }
-  const s = sim();
-  if (
-    shownKey !== `${self.money}/${s.w1}/${s.w2}/${self.armor}/${s.nSmoke}/${s.nFlash}/${world.round?.phase}`
-  )
-    renderCards();
+  if (shownKey !== keyNow()) renderCards();
 }
 
 export function openBuy() {

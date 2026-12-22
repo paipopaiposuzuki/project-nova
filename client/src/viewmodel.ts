@@ -8,7 +8,7 @@ import { WEAPONS, ammoOf, heldItem, type ItemId, type WeaponId } from '@nova/sha
 import { addCasing } from './fx.ts';
 import { vmScene } from './render.ts';
 import { G, curWeapon, sim, wid } from './state.ts';
-import { ctx2d, mkCanvas, starTex, toTex } from './textures.ts';
+import { FONT, ctx2d, mkCanvas, starTex, toTex } from './textures.ts';
 import { HDR, V3, clamp, rnd } from './util.ts';
 
 // prettier-ignore
@@ -531,7 +531,7 @@ function drawDisp(n: number, max: number) {
   dispG.lineWidth = 3;
   dispG.strokeRect(3, 3, 122, 58);
   dispG.fillStyle = n / max < 0.3 ? '#ff8a2a' : '#5ff0ff';
-  dispG.font = '700 42px "Chakra Petch", sans-serif';
+  dispG.font = `600 42px ${FONT}`;
   dispG.textAlign = 'center';
   dispG.textBaseline = 'middle';
   dispG.fillText(String(n).padStart(2, '0'), 64, 34);

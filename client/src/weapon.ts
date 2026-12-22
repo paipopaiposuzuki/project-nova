@@ -22,7 +22,7 @@ import {
 import { S, at } from './audio.ts';
 import { decal, sparks, sprite, tracer } from './fx.ts';
 import { feedKill, hitFx, killBanner } from './hud.ts';
-import { remoteKilled, remoteMuzzle, remoteName, remoteTargets } from './others.ts';
+import { isAlly, remoteKilled, remoteMuzzle, remoteName, remoteTargets } from './others.ts';
 import { cam } from './render.ts';
 import { G, self, stats } from './state.ts';
 import { glow } from './textures.ts';
@@ -143,7 +143,13 @@ export function onKillMsg(m: KillMsg, myId: string) {
   // 見えていない相手は手元にいないので、名前はメッセージのものを使う
   const killer = m.killer === myId ? 'あなた' : m.kn || remoteName(m.killer);
   const victim = m.victim === myId ? 'あなた' : m.vn || remoteName(m.victim);
-  feedKill(killer, wname, victim, m.head, m.killer === myId);
+  feedKill(
+    { name: killer, me: m.killer === myId },
+    wname,
+    { name: victim, me: m.victim === myId },
+    m.head,
+    m.killer === myId || (m.victim !== myId && isAlly(m.killer)),
+  );
   if (m.killer === myId) {
     stats.kills++;
     killBanner(m.head);

@@ -264,10 +264,9 @@ export async function connect(name: string, mode: ConnectMode): Promise<boolean>
     predict.attachAll('players', { fields: ['yaw', 'pitch'], mode: 'lerp', angle: true });
     predict.attachAll('grenades', { fields: ['x', 'y', 'z'], mode: 'lerp', snap: 4 });
     input = r.input({ mode: 'reliable' });
-    status.textContent = '接続しました';
+    status.textContent = '';
     $('room-id').textContent = r.roomId;
     $('pcw').hidden = false;
-    $('modeL').textContent = '対戦';
     history.replaceState(null, '', `?room=${r.roomId}`);
     const cb = Callbacks.get(r);
     cb.onAdd('players', (p: unknown, id: unknown) => {
@@ -317,11 +316,11 @@ export async function connect(name: string, mode: ConnectMode): Promise<boolean>
       world.drops.clear();
       self.sim = newSim(self.view.x, self.view.z);
       self.alive = true;
-      $('modeL').textContent = '練習場';
+      $('pcw').hidden = true;
     });
     return true;
   } catch {
-    status.textContent = 'オフライン';
+    status.textContent = '';
     return false;
   }
 }

@@ -1,10 +1,10 @@
-/** 画面表示:照準・命中表示・撃破表示・コンパス・ミニマップ・弾数。試作と同じ。 */
+/** 画面表示。戦闘中いつも出るのは、得点・時間・地図・体力・アーマー・武器名・弾数・照準だけ。ほかは必要なときだけ出す。 */
 import * as THREE from 'three';
 import {
   CRATES,
   DEVICE,
+  GRENADES,
   KNIFE,
-  PLAYER,
   ROUND_TIME,
   SHOP,
   SITES,
@@ -19,41 +19,14 @@ import {
 import { S } from './audio.ts';
 import { allies } from './others.ts';
 import { cam } from './render.ts';
-import { G, curWeapon, loadoutName, player, self, sim, stats, world } from './state.ts';
-import { ctx2d, mkCanvas } from './textures.ts';
+import { G, curWeapon, loadoutName, player, self, sim, world } from './state.ts';
+import { FONT, ctx2d, drawWithFont, mkCanvas } from './textures.ts';
 import { $, rnd } from './util.ts';
 
 const ids = [
-  'sl3',
-  'sl4',
-  'sl5',
-  'hpN',
-  'arN',
-  'hpSeg',
-  'arSeg',
-  'hm',
-  'mag',
-  'res',
-  'rl',
-  'rlfill',
-  'ticks',
-  'fps',
-  'sShots',
-  'sAcc',
-  'sHs',
-  'sKills',
-  'ch',
-  'scope',
-  'feed',
-  'nums',
-  'banner',
-  'banT',
-  'banS',
-  'cstrip',
-  'clock',
-  'sl1',
-  'sl2',
-] as const;
+  'sl1', 'sl2', 'sl3', 'sl4', 'sl5', 'slots', 'vit', 'gun', 'hpN', 'arN', 'hm', 'wname', 'mag', 'res', 'rl', 'fps',
+  'ch', 'scope', 'feed', 'nums', 'banner', 'banT', 'banS',
+] as const; // prettier-ignore
 type Id = (typeof ids)[number];
 const E = Object.fromEntries(ids.map((id) => [id, $(id)])) as Record<Id, HTMLElement & { _v?: string }>;
 const mmc = $<HTMLCanvasElement>('mmc');
@@ -65,19 +38,6 @@ export function set(id: Id, v: string | number) {
     e._v = s;
     e.textContent = s;
   }
-}
-
-{
-  let h = '';
-  for (let d = -180; d <= 540; d += 15) {
-    const n = ((d % 360) + 360) % 360;
-    const lab = ({ 0: 'N', 90: 'E', 180: 'S', 270: 'W' } as Record<number, string>)[n];
-    h += lab
-      ? `<span class="c" style="left:${(d + 180) * 4}px">${lab}</span>`
-      : `<span style="left:${(d + 180) * 4}px">${n}</span>`;
-    h += `<i style="left:${(d + 180) * 4 + 30}px"></i>`;
-  }
-  E.cstrip.innerHTML = h;
 }
 
 const nums: { el: HTMLDivElement; p: THREE.Vector3; t: number; vx: number }[] = [];
@@ -121,14 +81,25 @@ export function deathBanner() {
   E.banner.classList.add('on');
 }
 
-/** 右上の撃破ログ:「倒した人 [武器] ▸ 倒された人」 */
-export function feedKill(killer: string, weapon: string, victim: string, head: boolean, mine: boolean) {
+/** 右上の撃破ログ:「倒した人 武器 倒された人」。味方はシアン、敵は黄、自分は太字 */
+export function feedKill(
+  killer: { name: string; me: boolean },
+  weapon: string,
+  victim: { name: string; me: boolean },
+  head: boolean,
+  killerIsAlly: boolean,
+) {
   const d = document.createElement('div');
-  d.innerHTML = `<span></span><em></em><span></span>${head ? '<svg viewBox="0 0 16 16"><circle cx="8" cy="7" r="5"/><rect x="5" y="11" width="6" height="3"/></svg>' : ''}`;
-  d.children[0]!.textContent = killer;
-  d.children[1]!.textContent = weapon;
-  d.children[2]!.textContent = `▸ ${victim}`;
-  if (mine) d.style.borderRightColor = 'var(--cy)';
+  const add = (tag: string, text: string, cls = '') => {
+    const e = document.createElement(tag);
+    e.textContent = text;
+    e.className = cls;
+    d.appendChild(e);
+  };
+  add('span', killer.name, (killerIsAlly ? 'al' : 'en') + (killer.me ? ' me' : ''));
+  add('em', weapon);
+  if (head) add('i', '頭');
+  add('span', victim.name, (killerIsAlly ? 'en' : 'al') + (victim.me ? ' me' : ''));
   E.feed.prepend(d);
   while (E.feed.children.length > 5) E.feed.lastChild!.remove();
   setTimeout(() => d.remove(), 4000);
@@ -139,9 +110,10 @@ const MS = 6;
 const mx = (x: number) => (x + 30) * MS;
 const mz = (z: number) => (z + 30) * MS;
 const mmStatic = mkCanvas(360);
-{
+drawWithFont('AB', () => {
   const g = ctx2d(mmStatic);
-  g.fillStyle = 'rgba(8,14,30,.9)';
+  g.clearRect(0, 0, 360, 360);
+  g.fillStyle = 'rgba(8,14,30,.85)';
   g.fillRect(0, 0, 360, 360);
   for (const [s, c] of [
     [SITES.A, 'rgba(46,230,255,.22)'],
@@ -150,26 +122,22 @@ const mmStatic = mkCanvas(360);
     g.fillStyle = c;
     g.fillRect(mx(s.cx - 5), mz(-20), 60, 72);
   }
-  g.fillStyle = '#1d2a4d';
-  g.strokeStyle = 'rgba(46,230,255,.7)';
-  g.lineWidth = 2;
-  for (const [x1, z1, x2, z2] of WALLS) {
-    g.fillRect(mx(x1), mz(z1), (x2 - x1) * MS, (z2 - z1) * MS);
-    g.strokeRect(mx(x1), mz(z1), (x2 - x1) * MS, (z2 - z1) * MS);
-  }
-  g.fillStyle = 'rgba(255,58,168,.55)';
+  g.fillStyle = '#5b6a8c';
+  for (const [x1, z1, x2, z2] of WALLS) g.fillRect(mx(x1), mz(z1), (x2 - x1) * MS, (z2 - z1) * MS);
+  g.fillStyle = 'rgba(150,165,200,.45)';
   for (const [x, z, sx, sz, , y0] of CRATES)
     if (!y0) g.fillRect(mx(x - sx / 2), mz(z - sz / 2), sx * MS, sz * MS);
-  g.font = '700 30px "Chakra Petch", sans-serif';
+  g.font = `600 32px ${FONT}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillStyle = '#5ff0ff';
   g.fillText('A', mx(SITES.A.cx), mz(SITES.A.cz));
   g.fillStyle = '#ff6ac0';
   g.fillText('B', mx(SITES.B.cx), mz(SITES.B.cz));
-}
+});
 export function drawMinimap() {
   const g = ctx2d(mmc);
+  g.clearRect(0, 0, 360, 360);
   g.drawImage(mmStatic, 0, 0);
   // 味方だけ表示する(敵は見えている時だけにしたいので、フェーズ5まで出さない)
   g.fillStyle = '#2ee6ff';
@@ -230,7 +198,8 @@ export function currentSpread(w: WeaponDef) {
   });
 }
 
-let tickKey = '';
+let slotKey = '';
+let slotUntil = 0;
 export function hud() {
   const s = sim();
   const kind = heldKind(s);
@@ -242,13 +211,11 @@ export function hud() {
   set('mag', kind === 'knife' ? '—' : n);
   set('res', kind === 'knife' ? '' : '/ ' + max);
   E.mag.classList.toggle('low', kind === 'gun' && n / max < 0.3);
-  const tk = n + '/' + max;
-  if (tk !== tickKey) {
-    tickKey = tk;
-    E.ticks.innerHTML = Array.from({ length: max }, (_, i) => `<i${i < n ? '' : ' class="e"'}></i>`).join('');
-  }
+  set(
+    'wname',
+    kind === 'knife' ? KNIFE.name : kind === 'smoke' || kind === 'flash' ? GRENADES[kind].name : w.name,
+  );
   set('rl', kind !== 'gun' ? '' : s.reloading > 0 ? 'リロード中' : n === 0 ? 'R でリロード' : '');
-  E.rlfill.style.width = s.reloading > 0 ? ((1 - s.reloading / w.reload) * 100).toFixed(1) + '%' : '0';
   set('sl1', s.w1 >= 0 ? '1 ' + loadoutName(1) : '');
   set('sl2', '2 ' + loadoutName(2));
   set('sl3', '3 ' + KNIFE.name);
@@ -261,21 +228,20 @@ export function hud() {
   E.sl5.classList.toggle('on', s.cur === 5);
   set('hpN', self.hp);
   set('arN', self.armor);
-  E.hpSeg.style.width = (self.hp / PLAYER.maxHp) * 100 + '%';
-  E.arSeg.style.width = (self.armor / PLAYER.maxArmor) * 100 + '%';
-  set('sShots', stats.shots);
-  set('sAcc', stats.shots ? Math.round((stats.hits / stats.shots) * 100) + '%' : '-');
-  set('sHs', stats.hits ? Math.round((stats.heads / stats.hits) * 100) + '%' : '-');
-  set('sKills', stats.kills);
+  // 武器の一覧は、持ち替えた直後と購入中だけ
+  const key = `${s.cur}/${s.w1}/${s.w2}`;
+  if (key !== slotKey) {
+    slotKey = key;
+    slotUntil = G.time + 1.5;
+  }
+  // 倒されて観戦している間は、自分の体力と武器は出さない
+  E.vit.hidden = E.gun.hidden = !self.alive;
+  E.slots.hidden = !self.alive || (G.time > slotUntil && world.round?.phase !== 'buy');
   const spread = kind === 'gun' ? currentSpread(w) : 0.004;
   const px = (Math.tan(spread) * (innerHeight / 2)) / Math.tan((cam.fov * Math.PI) / 360);
   E.ch.style.setProperty('--g', (3 + Math.min(px, 140)).toFixed(1) + 'px');
   E.ch.style.display = s.scoped || !self.alive ? 'none' : '';
   E.scope.style.display = s.scoped && self.alive ? 'block' : 'none';
-  const hd = ((((-player.yaw * 180) / Math.PI) % 360) + 360) % 360;
-  E.cstrip.style.transform = `translateX(${(E.cstrip.parentElement!.clientWidth / 2 - (hd + 180) * 4).toFixed(1)}px)`;
-  const sec = Math.floor(G.playT);
-  set('clock', String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'));
 }
 
 /** 浮かぶダメージ数字と命中表示 */
@@ -322,7 +288,6 @@ const R = Object.fromEntries(
     'rnd',
     'scU',
     'scE',
-    'rndN',
     'phL',
     'phT',
     'act',
@@ -357,9 +322,6 @@ const mmss = (t: number) => {
 const PHASE: Record<string, string> = {
   waiting: '待機中',
   buy: '購入',
-  combat: '戦闘',
-  end: 'ラウンド終了',
-  matchEnd: '試合終了',
 };
 const REASON: Record<string, [string, string]> = {
   // [勝ったとき, 負けたとき]
@@ -380,7 +342,7 @@ function dropNearby(): boolean {
 export function roundHud() {
   const r = world.round;
   R.rnd!.hidden = !r || r.phase === 'waiting';
-  R.moneyRow!.hidden = !world.online;
+  R.moneyRow!.hidden = r?.phase !== 'buy';
   setR('money', self.money.toLocaleString());
   const d = world.device;
   const planted = d?.status === 'planted';
@@ -389,7 +351,6 @@ export function roundHud() {
     const theirs = world.group === 0 ? r.score1 : r.score0;
     setR('scU', String(mine));
     setR('scE', String(theirs));
-    setR('rndN', `ラウンド ${r.num}`);
     setR('phL', planted && r.phase === 'combat' ? '装置' : (PHASE[r.phase] ?? ''));
     setR('phT', mmss(planted && r.phase === 'combat' ? d!.timeLeft : r.timeLeft));
     R.rnd!.classList.toggle('planted', planted && r.phase === 'combat');
@@ -400,13 +361,11 @@ export function roundHud() {
       if (r.phase === 'matchEnd') {
         const won = r.matchWinner === world.group;
         setR('rendT', won ? '試合に勝利' : '試合に敗北');
-        setR('rendS', `${mine} - ${theirs} ・ 次の試合まで ${Math.ceil(r.timeLeft)}秒`);
-        R.rend!.classList.toggle('lose', !won);
+        setR('rendS', `次の試合まで ${Math.ceil(r.timeLeft)}秒`);
       } else {
         const won = r.winner === self.team;
         setR('rendT', won ? 'ラウンド勝利' : 'ラウンド敗北');
         setR('rendS', (REASON[r.reason] ?? ['', ''])[won ? 0 : 1]);
-        R.rend!.classList.toggle('lose', !won);
       }
     }
   } else R.rend!.hidden = true;
@@ -420,13 +379,20 @@ export function roundHud() {
   // 操作の案内
   let hint = '';
   const v = self.view;
-  if (world.online && !self.alive) hint = '倒されました ・ 次のラウンドまで待機';
-  else if (r?.phase === 'buy') hint = '<kbd>B</kbd> 購入 ・ 出現位置のまわりで買える';
+  // 観戦できる味方がいるときは、代わりに「観戦中」を出す
+  if (self.actKind || r?.phase === 'matchEnd') hint = '';
+  else if (world.online && !self.alive) hint = $('spec').hidden ? '次のラウンドまで待機' : '';
+  else if (r?.phase === 'buy') hint = '<kbd>B</kbd> 購入';
   else if (self.hasDevice && r?.phase === 'combat')
-    hint = siteAt(v.x, v.z) ? '<kbd>F</kbd> 長押しで装置を設置' : '装置を持っています ・ 設置場所(A / B)へ';
+    // 装置を持っていることは、戦闘の始めの6秒だけ知らせる
+    hint = siteAt(v.x, v.z)
+      ? '<kbd>F</kbd> 長押しで設置'
+      : r.timeLeft > ROUND_TIME.combat - 6
+        ? '装置を A か B へ運ぶ'
+        : '';
   else if (planted && self.team === 'defense' && Math.hypot(d!.x - v.x, d!.z - v.z) <= DEVICE.defuseRange)
     hint = '<kbd>F</kbd> 長押しで解除';
-  else if (dropNearby()) hint = '<kbd>E</kbd> 拾う ・ <kbd>G</kbd> 捨てる';
+  else if (dropNearby()) hint = '<kbd>E</kbd> 拾う';
   setHtml('hint', hint);
 }
 

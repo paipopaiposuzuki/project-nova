@@ -3,7 +3,7 @@ import { audio, setVolume } from './audio.ts';
 import { closeBuy, openBuy } from './buy.ts';
 import { closeRules, openRules } from './rules.ts';
 import { cv, resize } from './render.ts';
-import { G, curWeapon, player, self, sim, stats, world } from './state.ts';
+import { G, curWeapon, player, self, sim, world } from './state.ts';
 import { $, clamp, settings, store, type SettingKey } from './util.ts';
 
 export function showOv(msg?: string) {
@@ -127,7 +127,6 @@ export function initInput() {
       [
         'Space',
         'KeyB',
-        'KeyT',
         'KeyQ',
         'KeyR',
         'Digit1',
@@ -174,9 +173,6 @@ export function initInput() {
       case 'KeyB':
         // 対戦中は購入フェーズの間だけ開ける
         if (!world.online || world.round?.phase === 'buy') openBuy();
-        break;
-      case 'KeyT':
-        for (const k of Object.keys(stats) as (keyof typeof stats)[]) stats[k] = 0;
         break;
     }
   });

@@ -212,6 +212,8 @@ export function remoteMuzzle(id: string): THREE.Vector3 | null {
   return r.aim.localToWorld(new THREE.Vector3(0, 0, 0.9));
 }
 
+/** 味方か(味方はいつも届いているので、手元にいない人は敵) */
+export const isAlly = (id: string) => remotes.get(id)?.st.team === self.team;
 export const remoteName = (id: string) => remotes.get(id)?.st.name ?? '?';
 
 /** ミニマップ用:味方の位置 */
