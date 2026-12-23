@@ -654,10 +654,13 @@ input[type='range'] {
   inset: 0;
   z-index: 4;
   display: grid;
-  place-content: center;
+  /* 縦の短い画面では、上からスクロールできるようにする */
+  align-content: safe center;
+  justify-content: center;
+  overflow: auto;
   justify-items: center;
   gap: 16px;
-  padding: 80px 28px;
+  padding: 72px 28px;
   background: rgba(4, 6, 13, 0.72);
   pointer-events: none;
 }

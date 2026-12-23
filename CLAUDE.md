@@ -5,7 +5,7 @@
 ## 構成
 
 - `shared/` — サーバーとクライアントの共通コード(TypeScript のまま読み込む。ビルドなし)
-  - `config/weapons.ts` 武器の数値(試作の `const W` をもとに、ダメージだけ下げてある)
+  - `config/weapons.ts` 武器の数値(試作の `const W` をもとに、ダメージを下げ、SMG とライフルの得意な距離を分けてある)
   - `config/bots.ts` Bot の強さ3段階の数値(`tuning.json` の `bots` で上書きできる)
   - `src/rules.ts` ルール・経済・投げ物の定数 / `src/net.ts` 通信の定数
   - `src/map.ts` マップの箱(WALLS / CRATES / 柱 / 梁)、設置場所、出現位置。壁を動かしたら `nav.ts` と `test/spawnsight.test.ts`(出現位置どうしが見えないこと)も確かめる
@@ -32,11 +32,11 @@
   - `state.ts` 状態 / `input.ts` 入力 / `server.ts` サーバーの住所と、起きているかの確認 / `seat.ts` ページを開き直したときに席へ戻る合鍵 / `session.ts` 接続・予測・入力の送信(オフライン時は手元で計算)/ `weapon.ts` 射撃と動きの演出 / `main.ts` 起動と毎フレーム
   - 開発中(`npm run dev`)は `window.__nova` から状態を読める。`?render=0` で描画を止められる(自動テスト用)
 - `reference/nova-prototype.html` — 試作。見た目・武器モデル・演出は確定。分割して流用し、作り直さない(画面表示は改良2で変えた。`docs/design.md`「画面表示」)
-- `e2e/run.mjs` — 往復200msの遅延を模擬したサーバーとクライアントを起動し、ヘッドレスブラウザ2つで Bot の補充・購入・予測・巻き戻し判定・ラウンド進行・設置と解除・武器の受け渡し・試合の最後まで・ナイフ・投げ物・待合室・Bot の強さ・ルール画面・観戦・撃たれた方向と倒された理由を確かめる(`e2e/duel-lib.mjs` は道具)
+- `e2e/run.mjs` — 往復200msの遅延を模擬したサーバーとクライアントを起動し、ヘッドレスブラウザ2つで Bot の補充・購入・予測・巻き戻し判定・ラウンド進行・設置と解除・武器の受け渡し・試合の最後まで・ナイフ・投げ物・待合室・Bot の強さ・ルール画面・観戦・撃たれた方向と倒された理由・得点表・もう1回とチーム替え・合図を確かめる(`e2e/duel-lib.mjs` は道具)
 
 ## コマンド
 
-- `npm run build` → `NODE_ENV=production npm start` — 本番と同じ1プロセス(画面も 2567 で配る)。公開の手順は `docs/deploy.md`、数値の上書きは `docs/tuning.md`
+- `npm run build` → `NODE_ENV=production npm start` — 本番のサーバーと同じ形(画面も 2567 で配る)。公開では、画面を静的サイトからも配る。手順は `docs/deploy.md`、数値の上書きは `docs/tuning.md`
 
 - `npm run dev` — サーバー(ws://localhost:2567)とクライアント(http://localhost:5173)を同時に起動
 - `npm run check` — lint + 整形チェック + 型チェック + 単体テスト(コミット前に通す)
@@ -45,6 +45,7 @@
 - `node e2e/home.mjs` — ホーム・設定・練習場・案内・待合室の入口(`npm run e2e` の後半でも走る)
 - `node e2e/wake.mjs` — 画面とサーバーを分けた本番の形で、サーバーが眠っているところから試す(`DELAY=60` で起動までの秒数を変えられる。`client/dist` を作り直す)
 - `node e2e/reconnect.mjs` — 切断からの復帰(通信の切断・読み込み直し・開き直し・61秒放置など。約90秒)
+- `node e2e/prod.mjs` — 本番の形(`npm run build` → `NODE_ENV=production npm start`)で、テスト用の命令を使わずに1試合を通す(約1分)
 - `node e2e/screens.mjs` — 購入・戦闘・設置・結果などの画面を2つの大きさで調べる(文字の重なりと切れ、戦闘中にいつも出る表示)。`OUT=フォルダ` を付けると画像も残す(遅い)
 - `node e2e/visibility.mjs` — 敵の見え方(明暗比と色差)を8条件で測る。色や光を変えたら確かめる
 
