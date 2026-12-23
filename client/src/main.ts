@@ -4,12 +4,15 @@ import { makeThumbs, refreshBuy } from './buy.ts';
 import { cameraInSmoke, updateProps } from './props.ts';
 import { updateFx } from './fx.ts';
 import { clearDeath, countFps, deathBanner, drawMinimap, hud, roundHud, updateHudFx } from './hud.ts';
-import { initInput, setQ } from './input.ts';
+import { initInput } from './input.ts';
 import { initRules, refreshRules } from './rules.ts';
 import { cam, renderFrame } from './render.ts';
 import { debug, updateSession } from './session.ts';
-import { initEntry, updateLobby } from './lobby.ts';
+import { initEntry, isBusy, updateLobby } from './lobby.ts';
 import { aliveAllies, hideRemote, remoteEye } from './others.ts';
+import { startPractice, updateGuide } from './practice.ts';
+import { updateScreens } from './screens.ts';
+import { initSettings, refreshSettings } from './settingsPanel.ts';
 import { S, at, listener } from './audio.ts';
 import { G, curWeapon, player, self, sim, stats, world } from './state.ts';
 import { $, clamp, settings } from './util.ts';
@@ -37,15 +40,7 @@ function frame(now: number) {
   if (!wasAlive && self.alive) clearDeath();
   wasAlive = self.alive;
 
-  if (!G.started) {
-    const a = G.time * 0.07;
-    cam.position.set(Math.sin(a) * 36, 13 + Math.sin(G.time * 0.2) * 2, Math.cos(a) * 36);
-    cam.lookAt(0, 1, -4);
-    if (Math.abs(cam.fov - 60) > 0.01) {
-      cam.fov = 60;
-      cam.updateProjectionMatrix();
-    }
-  } else if ((spec = spectate())) {
+  if ((spec = spectate())) {
     // 観戦:生きている味方の目から見る
     cam.position.set(spec.x, spec.y, spec.z);
     cam.rotation.set(spec.pitch, spec.yaw, 0);
@@ -72,6 +67,8 @@ function frame(now: number) {
   listener.z = cam.position.z;
   listener.yaw = cam.rotation.y;
   updateLobby(dt);
+  updateScreens(isBusy());
+  refreshSettings();
   updateScreenFx(dt);
   updateWorld(dt, G.time);
   updateFx(dt);
@@ -83,12 +80,11 @@ function frame(now: number) {
   mLight.position.copy(cam.position);
   mLight.intensity = G.flashT > 0 ? 30 : 0;
 
-  if (!noRender) renderFrame(G.started && !s.scoped && self.alive);
-  if (G.started) {
-    hud();
-    roundHud();
-    drawMinimap();
-  }
+  if (!noRender) renderFrame(!s.scoped && self.alive);
+  hud();
+  roundHud();
+  drawMinimap();
+  updateGuide();
   countFps(real);
 }
 
@@ -131,9 +127,10 @@ function updateScreenFx(dt: number) {
 
 function boot() {
   initInput();
-  initEntry();
+  initSettings();
   initRules();
-  setQ(settings.hq);
+  startPractice();
+  initEntry();
   buildVM();
   makeThumbs();
   requestAnimationFrame(frame);

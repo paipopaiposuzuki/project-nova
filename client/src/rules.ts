@@ -1,9 +1,10 @@
 /**
- * ルール画面。タイトル・一時停止・待合室のボタンと、H キーで開く。
+ * ルール画面。右上の「ルール」と、H キー(ホーム・待合室・試合中のどこでも)で開く。
  * 中身は開いたときの数値から作り(rulebook.ts)、開いている間に数値が配り直されたら作り直す。
  */
 import { applyTuning } from '@nova/shared';
-import { lock, showOv } from './input.ts';
+import { lock } from './input.ts';
+import { focusBack, focusInto } from './screens.ts';
 import { ruleSections, type RuleSection } from './rulebook.ts';
 import { serverHttpUrl } from './session.ts';
 import { G, world } from './state.ts';
@@ -11,13 +12,13 @@ import { $ } from './util.ts';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
+/** キーと説明の一覧 */
+export const keysHtml = (keys: NonNullable<RuleSection['keys']>) =>
+  `<div class="rk">${keys.map(([k, t]) => `<span>${k.map((x) => `<kbd>${esc(x)}</kbd>`).join('')}${esc(t)}</span>`).join('')}</div>`;
+
 function sectionHtml(s: RuleSection): string {
   const items = s.items ? `<ul>${s.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '';
-  const keys = s.keys
-    ? `<div class="rk">${s.keys
-        .map(([k, t]) => `<span>${k.map((x) => `<kbd>${esc(x)}</kbd>`).join('')}${esc(t)}</span>`)
-        .join('')}</div>`
-    : '';
+  const keys = s.keys ? keysHtml(s.keys) : '';
   const table = s.table
     ? `<div class="rt"><table><thead><tr>${s.table.head.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.table.rows
         .map(
@@ -63,7 +64,7 @@ export function openRules() {
   render();
   $('rules').hidden = false;
   $('rulesBody').scrollTop = 0;
-  $('rclose').focus({ preventScroll: true });
+  focusInto('rclose');
   if (G.locked) document.exitPointerLock();
   if (!world.online) void loadTuning();
 }
@@ -73,10 +74,9 @@ export function closeRules(resume = true) {
   if (!G.rulesOpen) return;
   G.rulesOpen = false;
   $('rules').hidden = true;
-  if (!fromGame) return;
+  if (fromGame && resume) lock();
+  else requestAnimationFrame(() => requestAnimationFrame(focusBack));
   fromGame = false;
-  if (resume) lock();
-  else showOv();
 }
 
 /** 毎フレーム:開いている間だけ、ときどき作り直して違えば入れ替える */
@@ -87,6 +87,6 @@ export function refreshRules(time: number) {
 }
 
 export function initRules() {
-  for (const id of ['rulesOv', 'rulesLb']) $(id).addEventListener('click', openRules);
+  $('rulesBtn').addEventListener('click', openRules);
   $('rclose').addEventListener('click', () => closeRules());
 }

@@ -64,7 +64,7 @@ input:focus-visible {
   text-shadow: var(--shade);
 }
 body.menu #hud {
-  opacity: 0;
+  z-index: 6;
 }
 #hud small {
   display: block;
@@ -230,14 +230,6 @@ body.menu #hud {
   100% {
     opacity: 0;
   }
-}
-/* つながっていないときだけ出る */
-#net {
-  position: absolute;
-  left: 50%;
-  top: 84px;
-  transform: translateX(-50%);
-  font-size: 14px;
 }
 #mmc {
   position: absolute;
@@ -423,6 +415,26 @@ body.menu #hud {
   font-size: 15px;
   white-space: nowrap;
 }
+/* 練習場の案内:1度に1文だけ */
+#guide {
+  position: absolute;
+  left: 50%;
+  bottom: 120px;
+  transform: translateX(-50%);
+  text-align: center;
+  font-size: 20px;
+  white-space: nowrap;
+}
+#guide small {
+  margin-top: 4px;
+}
+#guide kbd {
+  font-weight: 600;
+}
+/* 一時停止中も、得点と残り時間は見せる */
+body.menu #hud > :not(#rnd) {
+  visibility: hidden;
+}
 #spec {
   position: absolute;
   left: 50%;
@@ -449,173 +461,174 @@ body.menu #hud {
   margin-top: 6px;
   font-size: 16px;
 }
-#ov {
+/* ---------- ホームと待合室:練習場の上に文字だけを重ねる ---------- */
+#top {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 28px;
+  pointer-events: none;
+  text-shadow: var(--shade);
+}
+#top[hidden],
+#home[hidden],
+#lobby[hidden],
+#settings[hidden] {
+  display: none;
+}
+#top nav {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  pointer-events: auto;
+}
+#top svg {
+  display: block;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
+}
+#home {
   position: fixed;
   inset: 0;
   z-index: 5;
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-  align-items: center;
-  gap: 40px;
-  padding: 40px clamp(20px, 5vw, 72px);
-  overflow: auto;
-  background: linear-gradient(
-    90deg,
-    rgba(3, 5, 12, 0.88) 0%,
-    rgba(3, 5, 12, 0.55) 50%,
-    rgba(3, 5, 12, 0.25) 100%
-  );
-}
-#ov[hidden] {
-  display: none;
-}
-body:not(.menu) #ov {
-  background: rgba(3, 5, 12, 0.66);
-  backdrop-filter: blur(5px);
-}
-@media (max-width: 860px) {
-  #ov {
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-    gap: 24px;
-  }
-}
-.logo small {
-  display: block;
-  font-weight: 600;
-  font-size: 14px;
-  color: var(--cy);
-  letter-spacing: 0.3em;
-  margin-bottom: 6px;
-}
-h1 {
-  font-weight: 600;
-  font-size: clamp(72px, 11vw, 150px);
-  line-height: 0.9;
-  margin: 0;
-  color: #fff;
-}
-h1 i {
-  font-style: normal;
-  color: var(--mg);
-}
-.tag {
-  font-size: 17px;
-  color: #c9d6ee;
-  margin: 16px 0 28px;
-  max-width: 34em;
-}
-#go {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 60px;
-  padding: 0 40px 0 30px;
-  border: 0;
-  background: var(--cy);
-  color: #031018;
-  font-weight: 600;
-  font-size: 19px;
+  place-content: center;
+  justify-items: center;
+  /* 練習場の看板と的の間の高さ(看板と的も、画面の高さに比例して動く) */
+  padding-bottom: 5vh;
   cursor: pointer;
-  transition: filter 0.15s;
+  text-shadow: var(--shade);
 }
-#go:hover {
-  filter: brightness(1.15);
+#play {
+  font-size: 24px;
 }
-#go:disabled {
-  opacity: 0.5;
-  cursor: wait;
+#homeMsg {
+  margin: 4px 0 0;
+  min-height: 1.6em;
 }
-.keys {
+.corner {
+  position: fixed;
+  left: 28px;
+  bottom: 22px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  margin-top: 30px;
-  font-size: 13px;
-  color: #b8c6e0;
-  max-width: 620px;
+  gap: 32px;
 }
-.keys span {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+.corner button.txt {
+  font-size: 18px;
+}
+.note {
+  font-size: 13px;
+  color: var(--dim);
+  margin: 0;
 }
 kbd {
   font: inherit;
   font-weight: 600;
   color: var(--cy);
 }
-.side {
-  background: var(--glass);
-  border: 1px solid var(--line);
-  padding: 24px 26px;
-  backdrop-filter: blur(8px);
-}
-.side h2 {
-  font-size: 14px;
-  color: var(--cy);
-  margin: 0 0 12px;
-  font-weight: 600;
-}
-.side h2 + * {
-  margin-bottom: 22px;
-}
-label.sl {
-  display: grid;
-  grid-template-columns: 4.5em minmax(0, 1fr) 3.4em;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 4px;
-  font-size: 14px;
-}
-label.sl output {
-  font-weight: 600;
-  font-size: 14px;
-  text-align: right;
+input:not([type='range']) {
+  min-height: 40px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
 }
 input[type='range'] {
   accent-color: var(--cy);
   width: 100%;
   height: 30px;
 }
-.q {
-  display: grid;
-  grid-template-columns: 4.5em minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  font-size: 14px;
+/* いくつかから1つ選ぶ文字 */
+.pick {
+  display: flex;
+  gap: 20px;
 }
-.q div {
+.pick button.txt {
+  color: var(--dim);
+}
+.pick button.txt[aria-pressed='true'] {
+  color: var(--cy);
+  font-weight: 600;
+}
+#lobby {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  /* 小さい画面でも開始までスクロールできるように */
+  display: flex;
+  overflow: auto;
+  padding: 72px 28px;
+  background: rgba(4, 6, 13, 0.8);
+}
+#lobby .lb {
+  width: min(640px, 100%);
+  margin: auto;
+}
+.inv {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.inv input {
+  flex: 1;
+  font-size: 16px;
+}
+.teams {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  border: 1px solid var(--line);
+  gap: 40px;
+  margin: 28px 0 12px;
 }
-.q button {
-  min-height: 40px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  color: var(--dim);
-}
-.q button[aria-pressed='true'] {
-  background: rgba(46, 230, 255, 0.16);
-  color: var(--ink);
-  box-shadow: 0 -2px 0 var(--cy) inset;
-}
-.side ol {
-  margin: 0;
-  padding-left: 1.3em;
-  color: #c3cfe6;
+.teams h3 {
+  margin: 0 0 6px;
   font-size: 14px;
-}
-.side ol li {
-  margin-bottom: 5px;
-}
-.note {
-  font-size: 12px;
   color: var(--dim);
+}
+.teams ul {
   margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 18px;
+  line-height: 1.8;
+}
+.teams li.me {
+  color: var(--cy);
+  font-weight: 600;
+}
+.teams li.bot {
+  color: var(--dim);
+}
+#lbStart {
+  display: block;
+  margin: 0 auto;
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--cy);
+}
+#lbStart[hidden],
+#lbWait[hidden] {
+  display: none;
+}
+#lbWait {
+  margin: 10px 0;
+  text-align: center;
+}
+.lbOpt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 40px;
+  margin-top: 28px;
+  color: var(--dim);
+}
+.lbOpt input {
+  width: 12em;
+  margin-left: 14px;
 }
 #buy {
   position: fixed;
@@ -659,14 +672,24 @@ body:has(#buy:not([hidden])) #hud > :not(#rnd) {
 /* 文字だけの操作 */
 button.txt {
   min-height: 44px;
-  margin-left: auto;
   padding: 0 4px;
   border: 0;
   background: none;
+  text-shadow: inherit;
   cursor: pointer;
 }
-button.txt:hover {
+button.txt[hidden] {
+  display: none;
+}
+button.txt:hover:not(:disabled) {
   color: var(--cy);
+}
+button.txt:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.bhead button.txt {
+  margin-left: auto;
 }
 button.txt kbd {
   margin-left: 8px;
@@ -680,6 +703,9 @@ button.txt kbd {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: 12px;
+}
+.cards[hidden] {
+  display: none;
 }
 .row3 {
   display: grid;
@@ -741,141 +767,6 @@ button.txt kbd {
   cursor: not-allowed;
   transform: none;
 }
-/* ---------- フェーズ4:入口・待合室・投げ物の効果・観戦 ---------- */
-label.nm {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 14px;
-  color: var(--dim);
-  margin: 0 0 14px;
-  max-width: 360px;
-}
-label.nm input {
-  flex: 1;
-  min-height: 40px;
-  padding: 0 12px;
-  background: rgba(7, 12, 26, 0.8);
-  border: 1px solid var(--line);
-  color: var(--ink);
-}
-.entry {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 18px;
-  align-items: center;
-}
-.entry .sub {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-button.sec {
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid var(--line);
-  background: rgba(46, 230, 255, 0.08);
-  color: var(--ink);
-  cursor: pointer;
-}
-button.sec:hover {
-  border-color: var(--cy);
-}
-button.sec:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-#entryMsg {
-  margin-top: 12px;
-  min-height: 1.4em;
-}
-#lobby {
-  position: fixed;
-  inset: 0;
-  z-index: 5;
-  /* 小さい画面でも開始ボタンまでスクロールできるように */
-  display: flex;
-  overflow: auto;
-  padding: 20px;
-  background: radial-gradient(ellipse at 50% 30%, rgba(10, 20, 45, 0.82), rgba(3, 5, 12, 0.92));
-}
-#lobby[hidden] {
-  display: none;
-}
-#lobby .lb {
-  width: min(760px, 100%);
-  margin: auto;
-}
-#lobby h2 {
-  font-size: 22px;
-}
-.inv {
-  display: flex;
-  gap: 8px;
-  margin: 8px 0;
-}
-.inv input {
-  flex: 1;
-  min-height: 44px;
-  padding: 0 12px;
-  background: rgba(7, 12, 26, 0.8);
-  border: 1px solid var(--line);
-  color: var(--cy);
-  font-weight: 600;
-  font-size: 14px;
-}
-.teams {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin: 16px 0 8px;
-}
-.tm {
-  border: 1px solid var(--line);
-  padding: 12px 14px;
-  background: rgba(7, 12, 26, 0.6);
-}
-.tm h3 {
-  margin: 0 0 8px;
-  font-size: 15px;
-}
-.tm h3 small {
-  font-weight: 400;
-  color: var(--dim);
-  margin-left: 6px;
-}
-#tm0 h3 {
-  color: var(--cy);
-}
-#tm1 h3 {
-  color: var(--mg);
-}
-.tm ol {
-  margin: 0 0 10px;
-  padding-left: 1.4em;
-  min-height: 4.8em;
-  font-size: 14px;
-}
-.tm li.me {
-  color: var(--cy);
-}
-.tm li.bot {
-  color: var(--dim);
-}
-#lbStart {
-  margin-top: 10px;
-  min-height: 52px;
-  padding: 0 34px;
-  border: 0;
-  background: var(--cy);
-  color: #031018;
-  font-weight: 600;
-  font-size: 17px;
-  cursor: pointer;
-}
-#lbStart[hidden] {
-  display: none;
-}
 #blind {
   position: fixed;
   inset: 0;
@@ -892,38 +783,9 @@ button.sec:disabled {
   background: #6d7590;
   opacity: 0;
 }
-/* ---------- Bot の強さとルール画面(試作の色と枠を使う) ---------- */
-.q.lv {
-  grid-template-columns: 6em minmax(0, 1fr);
-  max-width: 420px;
-  margin: 0 0 16px;
-}
-.q.lv[hidden] {
-  display: none;
-}
-.q.lv > span {
-  color: var(--dim);
-}
-.q.lv div {
-  grid-template-columns: repeat(3, 1fr);
-}
-.q.lv button:disabled {
-  cursor: default;
-}
-#lobby .q.lv {
-  margin: 14px 0 6px;
-}
-.lbBtns {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 18px;
-  margin: 10px 0;
-}
-.lbBtns #lbStart {
-  margin-top: 0;
-}
-#rules {
+/* ---------- ルールと設定(上に重ねて開く) ---------- */
+#rules,
+#settings {
   position: fixed;
   inset: 0;
   z-index: 7;
@@ -935,7 +797,7 @@ button.sec:disabled {
 #rules[hidden] {
   display: none;
 }
-#rules .rl {
+.rl {
   padding: 24px 26px;
   display: flex;
   flex-direction: column;
@@ -943,12 +805,12 @@ button.sec:disabled {
   /* 画面に収め、はみ出す分は中身(#rulesBody)をスクロールする */
   max-height: calc(100vh - 40px);
 }
-#rules .bhead {
+.rl .bhead {
   flex: none;
   align-items: center;
   margin-bottom: 14px;
 }
-#rules .bhead h2 {
+.rl .bhead h2 {
   font-size: 26px;
   color: var(--ink);
 }
@@ -1024,6 +886,51 @@ button.sec:disabled {
 }
 @media (max-width: 760px) {
   #rulesBody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.setBody {
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px 48px;
+  padding: 4px;
+}
+.setBody h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: var(--dim);
+}
+.rows {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.rows > * {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr) 3.4em;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+.rows > [hidden] {
+  display: none;
+}
+.rows > * > span:first-child {
+  color: var(--dim);
+}
+.rows .pick,
+.rows input:not([type='range']) {
+  grid-column: 2 / -1;
+}
+.rows output {
+  text-align: right;
+}
+#settings .rk {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 760px) {
+  .setBody {
     grid-template-columns: minmax(0, 1fr);
   }
 }

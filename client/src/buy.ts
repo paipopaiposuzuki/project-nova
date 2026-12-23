@@ -120,6 +120,8 @@ function renderCards() {
       return card(k, name, `<span class="arm">+${a}</span>`, self.armor >= a ? '装備中' : '');
     })
     .join('');
+  // 投げ物はサーバーが計算するので、練習場では出さない
+  $('nadeT').hidden = $('cards4').hidden = !world.online;
   $('cards4').innerHTML = (['smoke', 'flash'] as const)
     .map((k) => {
       const have = k === 'smoke' ? s.nSmoke : s.nFlash;

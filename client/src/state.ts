@@ -97,7 +97,7 @@ export const G = {
   locked: false,
   buyOpen: false,
   rulesOpen: false,
-  started: false,
+  settingsOpen: false,
   mouseDown: false,
   keys: {} as Record<string, boolean>,
   /** 次の入力で一度だけ送るもの(キーを押した瞬間の操作) */

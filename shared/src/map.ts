@@ -85,6 +85,15 @@ export const SITES = {
   B: { minX: 16, maxX: 26, minZ: -20, maxZ: -8, cx: 21, cz: -14 },
 } as const;
 
+/** その位置の設置場所('' = 設置場所の外) */
+export function siteAt(x: number, z: number): 'A' | 'B' | '' {
+  for (const id of ['A', 'B'] as const) {
+    const s = SITES[id];
+    if (x >= s.minX && x <= s.maxX && z >= s.minZ && z <= s.maxZ) return id;
+  }
+  return '';
+}
+
 export const SPAWNS = {
   attack: { x: 0, z: 26 },
   defense: { x: 0, z: -27 },

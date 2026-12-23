@@ -31,7 +31,6 @@
           <circle r=".6" fill="#ff5a4d" />
         </svg>
       </div>
-      <div id="net" data-testid="status"></div>
       <div id="rnd" hidden>
         <div class="sc"><b id="scU">0</b><b id="phT">0:20</b><b id="scE">0</b></div>
         <span id="phL"></span>
@@ -42,6 +41,9 @@
       </div>
       <div id="death" hidden><b id="deathN"></b><span id="deathS"></span></div>
       <div id="hint"></div>
+      <div id="guide" hidden>
+        <span id="guideT"></span><small>案内を消す <kbd>X</kbd></small>
+      </div>
       <div id="spec" hidden></div>
       <div id="rend" hidden><b id="rendT">ラウンド勝利</b><span id="rendS"></span></div>
       <canvas id="mmc" width="360" height="360"></canvas>
@@ -69,117 +71,65 @@
       </div>
     </div>
 
-    <div id="ov">
-      <div>
-        <div class="logo">
-          <small>PROJECT</small>
-          <h1>NOV<i>A</i></h1>
-        </div>
-        <p class="tag" id="tag">
-          3対3タクティカルFPS(開発中)。部屋を作って招待 URL を送ると、友達と同じ部屋で遊べます。足りない人数は
-          Bot が入ります。
-        </p>
-        <label class="nm">名前 <input id="pname" maxlength="16" autocomplete="off" /></label>
-        <div class="q lv" id="lvEntry">
-          <span>Bot の強さ</span>
-          <div>
-            <button data-lv="easy">やさしい</button><button data-lv="normal">ふつう</button
-            ><button data-lv="hard">つよい</button>
-          </div>
-        </div>
-        <div class="entry">
-          <button id="go" disabled>読み込み中…</button>
-          <div class="sub" id="entryBtns">
-            <button class="sec" id="mkRoom3">部屋を作る(3対3)</button>
-            <button class="sec" id="mkRoom2">部屋を作る(2対2)</button>
-            <button class="sec" id="practice">練習場(ひとり)</button>
-          </div>
-          <button class="sec" id="rulesOv">ルールを見る(H)</button>
-        </div>
-        <p class="note" id="entryMsg"></p>
-        <div class="keys">
-          <span><kbd>WASD</kbd>移動</span><span><kbd>Space</kbd>ジャンプ</span
-          ><span><kbd>Shift</kbd>歩き</span><span><kbd>C</kbd>しゃがみ</span
-          ><span><kbd>左クリック</kbd>射撃</span><span><kbd>右クリック</kbd>スコープ</span
-          ><span><kbd>R</kbd>リロード</span><span><kbd>1</kbd><kbd>2</kbd><kbd>Q</kbd>武器切替</span
-          ><span><kbd>3</kbd>ナイフ</span
-          ><span><kbd>4</kbd><kbd>5</kbd>スモーク・フラッシュ(左クリックで遠く、右クリックで近く)</span
-          ><span><kbd>F</kbd>長押しで設置・解除</span><span><kbd>G</kbd>捨てる</span
-          ><span><kbd>E</kbd>拾う</span><span><kbd>B</kbd>購入画面</span><span><kbd>H</kbd>ルール</span
-          ><span><kbd>Esc</kbd>一時停止</span>
-        </div>
+    <header id="top">
+      <b>Nova</b>
+      <nav>
+        <button class="txt" id="rulesBtn">ルール</button>
+        <button class="txt" id="setBtn" aria-label="設定" title="設定">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path
+              d="M4 7h9M17 7h3M4 17h3M11 17h9"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            />
+            <circle cx="15" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+            <circle cx="9" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+          </svg>
+        </button>
+      </nav>
+    </header>
+    <main id="home">
+      <button class="txt" id="play" disabled>クリックで練習</button>
+      <p id="homeMsg" role="status"></p>
+      <div class="corner">
+        <button class="txt" id="friends">友達と遊ぶ</button>
+        <button class="txt" id="quick">すぐ対戦</button>
+        <button class="txt" id="leave" hidden>部屋を出る</button>
       </div>
-      <div class="side">
-        <h2>設定</h2>
-        <div>
-          <label class="sl"
-            >感度<input type="range" id="sens" min="0.1" max="1.5" step="0.05" /><output id="sensO"></output
-          ></label>
-          <label class="sl"
-            >視野角<input type="range" id="fov" min="60" max="95" step="1" /><output id="fovO"></output
-          ></label>
-          <label class="sl"
-            >音量<input type="range" id="vol" min="0" max="1" step="0.05" /><output id="volO"></output
-          ></label>
-          <div class="q">
-            <span>画質</span>
-            <div>
-              <button id="qHi" aria-pressed="true">高(光のにじみあり)</button
-              ><button id="qLo" aria-pressed="false">軽量</button>
-            </div>
-          </div>
-        </div>
-        <p class="note" id="conn">
-          FPS <b id="fps">-</b
-          ><span id="pcw" hidden>
-            ・ 往復 <b id="rtt">-</b>ms ・ <b id="pc" data-testid="players"></b> ・ 部屋
-            <b id="room-id" data-testid="room-id"></b
-          ></span>
-        </p>
-        <h2>遊び方</h2>
-        <ol>
-          <li>「部屋を作る」で待合室を開き、招待 URL を友達に送る</li>
-          <li>集まったら部屋を作った人が「開始する」。足りない人数は Bot が入る</li>
-          <li>攻撃側は設置場所(A / B)に装置を置いて爆発させる。防衛側は守るか解除する</li>
-          <li>先に5ラウンド取った側の勝ち。4ラウンドで攻守交代</li>
-          <li>上のFPSが60前後出ないときは、画質を「軽量」に</li>
-        </ol>
-        <p class="note">PCのブラウザで、マウスとキーボードを使って遊んでください。</p>
-      </div>
-    </div>
+    </main>
 
     <div id="lobby" hidden>
-      <div class="side lb">
-        <h2>待合室</h2>
-        <p class="note">この URL を送ると、友達がこの部屋に入れます。</p>
-        <div class="inv"><input id="invUrl" readonly /><button class="sec" id="invCopy">コピー</button></div>
+      <div class="lb">
+        <label class="inv">
+          <span>招待URL</span>
+          <input id="invUrl" readonly />
+          <button class="txt" id="invCopy">コピー</button>
+        </label>
         <p class="note" id="invLan"></p>
         <div class="teams">
-          <div class="tm" id="tm0">
-            <h3>チーム A <small>前半は攻撃</small></h3>
-            <ol></ol>
-            <button class="sec" data-g="0">このチームに入る</button>
-          </div>
-          <div class="tm" id="tm1">
-            <h3>チーム B <small>前半は防衛</small></h3>
-            <ol></ol>
-            <button class="sec" data-g="1">このチームに入る</button>
+          <section id="tm0">
+            <h3>先に攻撃</h3>
+            <ul></ul>
+            <button class="txt">こちらに入る</button>
+          </section>
+          <section id="tm1">
+            <h3>先に防衛</h3>
+            <ul></ul>
+            <button class="txt">こちらに入る</button>
+          </section>
+        </div>
+        <button class="txt" id="lbStart">開始</button>
+        <p id="lbWait">部屋を作った人の開始を待っています</p>
+        <div class="lbOpt">
+          <label>名前<input id="lbName" maxlength="16" autocomplete="off" /></label>
+          <div class="pick" id="lbSize" role="group" aria-label="人数">
+            <button class="txt" data-n="3">3対3</button><button class="txt" data-n="2">2対2</button>
           </div>
         </div>
-        <p class="note">空いている枠は、開始したときに Bot が入ります。</p>
-        <div class="q lv" id="lvLobby">
-          <span>Bot の強さ</span>
-          <div>
-            <button data-lv="easy">やさしい</button><button data-lv="normal">ふつう</button
-            ><button data-lv="hard">つよい</button>
-          </div>
-        </div>
-        <div class="lbBtns">
-          <button id="lbStart">開始する</button>
-          <button class="sec" id="rulesLb">ルールを見る(H)</button>
-        </div>
-        <p class="note" id="lbWait"></p>
       </div>
+      <div class="corner"><button class="txt" id="lbLeave">部屋を出る</button></div>
     </div>
     <div id="buy" role="dialog" aria-modal="true" aria-labelledby="buyT" hidden>
       <div class="bp">
@@ -200,8 +150,58 @@
             <div class="cards" id="cards3"></div>
           </section>
           <section>
-            <h3>投げ物</h3>
+            <h3 id="nadeT">投げ物</h3>
             <div class="cards" id="cards4"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+    <div id="settings" role="dialog" aria-modal="true" aria-labelledby="setT" hidden>
+      <div class="rl">
+        <div class="bhead">
+          <h2 id="setT">設定</h2>
+          <button class="txt" id="setClose">閉じる<kbd>Esc</kbd></button>
+        </div>
+        <div class="setBody">
+          <div class="rows">
+            <label><span>名前</span><input id="pname" maxlength="16" autocomplete="off" /></label>
+            <div>
+              <span>Bot の強さ</span>
+              <div class="pick" id="lv" role="group" aria-label="Bot の強さ">
+                <button class="txt" data-lv="easy">やさしい</button
+                ><button class="txt" data-lv="normal">ふつう</button
+                ><button class="txt" data-lv="hard">つよい</button>
+              </div>
+            </div>
+            <label
+              ><span>感度</span><input type="range" id="sens" min="0.1" max="1.5" step="0.05" /><output
+                id="sensO"
+              ></output
+            ></label>
+            <label
+              ><span>視野角</span><input type="range" id="fov" min="60" max="95" step="1" /><output
+                id="fovO"
+              ></output
+            ></label>
+            <label
+              ><span>音量</span><input type="range" id="vol" min="0" max="1" step="0.05" /><output
+                id="volO"
+              ></output
+            ></label>
+            <div>
+              <span>画質</span>
+              <div class="pick" role="group" aria-label="画質">
+                <button class="txt" id="qHi">高</button><button class="txt" id="qLo">軽量</button>
+              </div>
+            </div>
+            <div><span>FPS</span><b id="fps">-</b></div>
+            <div id="rttRow" hidden>
+              <span>往復の遅延</span><b><span id="rtt">-</span>ms</b>
+            </div>
+          </div>
+          <section>
+            <h3>操作</h3>
+            <div id="controls"></div>
           </section>
         </div>
       </div>

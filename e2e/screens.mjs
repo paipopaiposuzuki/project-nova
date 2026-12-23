@@ -51,7 +51,12 @@ const inspect = (page, scope) =>
         const text = w.currentNode.textContent.trim();
         const el = w.currentNode.parentElement;
         // 当たった場所に浮く数字は重なってよい
-        if (!text || el.closest('#nums') || !el.checkVisibility({ opacityProperty: true })) continue;
+        if (
+          !text ||
+          el.closest('#nums') ||
+          !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+        )
+          continue;
         const range = document.createRange();
         range.selectNodeContents(w.currentNode);
         // 行の上下の余白を除いた、文字そのものの高さで比べる
@@ -95,15 +100,11 @@ try {
   });
   // 画像を残さないときは、描画を止めて速くする
   await page.goto(`http://localhost:5173/${process.env.OUT ? '' : '?render=0'}`);
-  await page.waitForFunction(() => !document.getElementById('go').disabled);
+  await page.waitForFunction(() => !document.getElementById('play').disabled);
   const font = await page.evaluate(
     async () => (await document.fonts.load('600 20px "IBM Plex Sans JP"', '購入A')).length,
   );
   check('フォント IBM Plex Sans JP を読み込めた', font > 0);
-  await page.click('#go');
-  await page.waitForFunction(() => window.__nova?.debug.selfState);
-  await enterGame(page);
-
   const send = (t, m) => page.evaluate(([t, m]) => window.__nova.debug.room.send(t, m), [t, m]);
   const phase = () => page.evaluate(() => window.__nova.debug.room.state.round.phase);
   /** 目的の段階まで進める。描画が遅いと反映も遅れるので、変わったのを見てから次を送る */
@@ -133,11 +134,30 @@ try {
     return last;
   };
 
+  // ホーム・練習場・設定・待合室
+  await shoot('ホーム', '#play', '#top, #home');
+  await page.click('#setBtn');
+  await shoot('設定', '#controls', '#settings');
+  await page.keyboard.press('Escape');
+  await page.click('#friends');
+  await page.waitForSelector('#lobby:not([hidden]) li.me');
+  await shoot('待合室', '#lbStart', '#top, #lobby');
+  await page.click('#lbLeave');
+  await page.waitForSelector('#quick:visible');
+  await page.click('#quick');
+  await page.waitForFunction(() => window.__nova?.debug.selfState);
+  await enterGame(page);
+
   const self = () => page.evaluate(() => ({ ...window.__nova.self, sim: null, view: null }));
   // 自分が装置を持つまで、試合を始め直す
-  for (let i = 0; i < 40 && !(await self()).hasDevice; i++) {
+  for (let i = 0; i < 40; i++) {
+    // 反映が遅れることがあるので、少し待っても持っているかを見る
+    if ((await self()).hasDevice) {
+      await page.waitForTimeout(600);
+      if ((await self()).hasDevice) break;
+    }
     await send('debug:restart');
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(300);
   }
   await send('debug:money', { money: 9000 });
   await page.waitForTimeout(300);
@@ -174,13 +194,11 @@ try {
   const extra = combat.ids.filter((id) => !allowed.includes(id));
   const visible = await page.evaluate(() =>
     [...document.querySelectorAll('#hud > *')]
-      .filter((e) => e.checkVisibility({ opacityProperty: true }))
+      .filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
       .map((e) => e.id),
   );
   // nums・act・feed などの入れ物は、中身がなければ何も描かない
-  const shapes = visible.filter(
-    (id) => !['net', 'hint', 'nums', 'hurt', 'feed', 'rnd', 'vit', 'gun'].includes(id),
-  );
+  const shapes = visible.filter((id) => !['hint', 'nums', 'hurt', 'feed', 'rnd', 'vit', 'gun'].includes(id));
   check(
     '戦闘中にいつも出るのは、得点・時間・地図・体力・アーマー・武器名・弾数・照準だけ',
     extra.length === 0 && shapes.sort().join() === 'ch,mmc',

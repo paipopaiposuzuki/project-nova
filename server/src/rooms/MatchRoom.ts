@@ -80,6 +80,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
         swing: (m) => this.broadcast('swing', m, { except: this.clients.getById(m.id) }),
         // 試合の始めに tuning.json を読み直す(変わっていれば全部屋のクライアントに配られる)
         matchStart: () => refreshTuning(),
+        size: (n) => (this.maxClients = n * 2),
         // 足音は近くの人にだけ(見えていない相手の足音も聞こえる)
         step: (sid, x, z) => {
           for (const c of this.clients) {
@@ -95,6 +96,12 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     this.onMessage('team', (client: Client, msg: { group: number }) => {
       if (msg?.group === 0 || msg?.group === 1) this.match.chooseTeam(client.sessionId, msg.group);
     });
+    this.onMessage('name', (client: Client, msg: { name: string }) =>
+      this.match.rename(client.sessionId, msg?.name),
+    );
+    this.onMessage('size', (client: Client, msg: { size: number }) =>
+      this.match.chooseSize(client.sessionId, msg?.size),
+    );
     this.onMessage('botLevel', (client: Client, msg: { level: string }) =>
       this.match.chooseBotLevel(client.sessionId, msg?.level),
     );

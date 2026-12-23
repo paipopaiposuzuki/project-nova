@@ -1,93 +1,69 @@
 /**
- * 入口と待合室。
- * - 入口:名前を入れて「すぐ遊ぶ(Bot と)」「部屋を作る(3対3 / 2対2)」「練習場」
- * - 招待 URL(?room=ID)で開いたら、その部屋へ自動で入る
- * - 待合室:招待 URL のコピー、チームの選択、部屋を作った人の「開始する」
+ * ホームと待合室の操作。
+ * - ホーム:「クリックで練習」「友達と遊ぶ」「すぐ対戦」。招待 URL(?room=ID)で開いたら、その部屋へ自動で入る
+ * - 待合室:招待 URL のコピー、チーム、人数、名前、部屋を作った人の「開始」
  */
+import { BOT_LEVEL_NAMES } from '@nova/shared';
 import { lock } from './input.ts';
-import { toBotLevel, type BotLevel } from '@nova/shared';
-import { chooseBotLevel, chooseTeam, connect, lobbyInfo, startMatch, type ConnectMode } from './session.ts';
+import { setMessage } from './screens.ts';
+import {
+  chooseSize,
+  chooseTeam,
+  connect,
+  leaveRoom,
+  lobbyInfo,
+  startMatch,
+  type ConnectMode,
+} from './session.ts';
+import { entryBotLevel, playerName } from './settingsPanel.ts';
 import { G, world } from './state.ts';
-import { $, store } from './util.ts';
+import { $ } from './util.ts';
 
-const nameInput = $<HTMLInputElement>('pname');
-const goBtn = $<HTMLButtonElement>('go');
-const msg = $('entryMsg');
 let busy = false;
-let practice = false;
-
-/** 入口で選んだ Bot の強さ(次に開いたときも覚えておく) */
-let entryLevel: BotLevel = toBotLevel(store.get('botLevel', 'normal'));
-
-const levelButtons = (id: string) => [...$(id).querySelectorAll<HTMLButtonElement>('button')];
-function showLevel(id: string, level: BotLevel, enabled = true) {
-  for (const b of levelButtons(id)) {
-    b.setAttribute('aria-pressed', String(b.dataset.lv === level));
-    b.disabled = !enabled;
-  }
-}
-
-const playerName = () => nameInput.value.trim().slice(0, 16) || `Player-${Math.floor(Math.random() * 1000)}`;
+export const isBusy = () => busy;
 
 async function enter(mode: ConnectMode) {
   if (busy) return;
   busy = true;
-  store.set('name', nameInput.value.trim());
-  msg.textContent = 'サーバーにつないでいます…';
+  setMessage('サーバーにつないでいます…');
   const ok = await connect(playerName(), mode);
   busy = false;
-  msg.textContent = ok ? '' : 'サーバーにつながりませんでした。「練習場(ひとり)」なら遊べます。';
-  refreshEntry();
-  // 待合室でなければそのままゲームへ(ブラウザが許せばマウスを固定する)
-  if (ok && !('create' in mode) && lobbyInfo()?.phase !== 'lobby') lock();
-}
-
-function refreshEntry() {
-  const online = world.online;
-  $('entryBtns').hidden = online;
-  $('lvEntry').hidden = online;
-  nameInput.parentElement!.hidden = online;
-  goBtn.disabled = busy;
-  goBtn.textContent = online || practice ? 'ゲームに入る' : 'すぐ遊ぶ(Bot と)';
+  setMessage(ok ? '' : 'つながりませんでした。少し待って、もう一度試してください。練習はできます。');
+  // 待合室でなければそのまま対戦へ(ブラウザが許せばマウスを固定する)
+  if (ok && 'quick' in mode) lock();
 }
 
 export function initEntry() {
-  nameInput.value = store.get('name', '');
-  goBtn.addEventListener('click', () => {
-    if (world.online || practice) lock();
-    else void enter({ quick: { size: 3, botLevel: entryLevel } });
-  });
-  $('mkRoom3').addEventListener('click', () => void enter({ create: { size: 3, botLevel: entryLevel } }));
-  $('mkRoom2').addEventListener('click', () => void enter({ create: { size: 2, botLevel: entryLevel } }));
-  showLevel('lvEntry', entryLevel);
-  for (const b of levelButtons('lvEntry'))
-    b.addEventListener('click', () => {
-      entryLevel = toBotLevel(b.dataset.lv);
-      store.set('botLevel', entryLevel);
-      showLevel('lvEntry', entryLevel);
-    });
-  for (const b of levelButtons('lvLobby'))
-    b.addEventListener('click', () => chooseBotLevel(toBotLevel(b.dataset.lv)));
-  $('practice').addEventListener('click', () => {
-    practice = true;
-    refreshEntry();
+  // 文字のほかは、画面のどこを押しても練習(対戦中なら再開)
+  $('home').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (busy || (b && b.id !== 'play')) return;
     lock();
   });
+  $('friends').addEventListener(
+    'click',
+    () => void enter({ create: { size: 3, botLevel: entryBotLevel() } }),
+  );
+  $('quick').addEventListener('click', () => void enter({ quick: { size: 3, botLevel: entryBotLevel() } }));
+  for (const id of ['leave', 'lbLeave']) $(id).addEventListener('click', leaveRoom);
   $('invCopy').addEventListener('click', async () => {
     const u = $<HTMLInputElement>('invUrl');
     try {
       await navigator.clipboard.writeText(u.value);
-      $('invCopy').textContent = 'コピーしました';
     } catch {
       u.select();
       document.execCommand('copy');
     }
+    $('invCopy').textContent = 'コピーしました';
     setTimeout(() => ($('invCopy').textContent = 'コピー'), 1500);
   });
+  $('invUrl').addEventListener('focus', () => $<HTMLInputElement>('invUrl').select());
   for (const g of [0, 1] as const)
     $('tm' + g)
       .querySelector('button')!
       .addEventListener('click', () => chooseTeam(g));
+  for (const b of $('lbSize').querySelectorAll('button'))
+    b.addEventListener('click', () => chooseSize(b.dataset.n === '2' ? 2 : 3));
   $('lbStart').addEventListener('click', () => {
     startMatch();
     // 開始を押した操作でそのままマウスを固定する
@@ -96,7 +72,6 @@ export function initEntry() {
   // 招待 URL で開いたら自動で入る
   const roomId = new URLSearchParams(location.search).get('room');
   if (roomId) void enter({ join: roomId });
-  refreshEntry();
 }
 
 /** 招待 URL。localhost で開いているときは、このPCの LAN の IP に置き換える */
@@ -111,27 +86,17 @@ function inviteUrl(roomId: string): { url: string; lan: boolean } {
   return { url: u.toString(), lan };
 }
 
-let wasLobby = false;
 let t = 0;
 let shown = '';
 
-/** 毎フレーム:待合室の表示と、待合室 ↔ 試合の切り替え */
+/** 毎フレーム:待合室の表示 */
 export function updateLobby(dt: number) {
-  refreshEntry();
   const info = lobbyInfo();
-  const inLobby = !!info && info.phase === 'lobby';
-  $('lobby').hidden = !inLobby;
-  if (inLobby) {
-    $('ov').hidden = true;
-    if (G.locked) document.exitPointerLock();
-  } else if (wasLobby && !G.locked) {
-    // 試合が始まった:クリックでゲームへ
-    $('ov').hidden = false;
-    $('go').textContent = 'ゲームに入る';
-    $('tag').textContent = '試合が始まりました。「ゲームに入る」を押してください。';
+  if (!info || info.phase !== 'lobby') {
+    shown = '';
+    return;
   }
-  wasLobby = inLobby;
-  if (!inLobby || !info) return;
+  if (G.locked) document.exitPointerLock();
   t -= dt;
   if (t > 0) return;
   t = 0.2;
@@ -140,31 +105,33 @@ export function updateLobby(dt: number) {
   if (key === shown) return;
   shown = key;
   $<HTMLInputElement>('invUrl').value = url;
-  $('invLan').textContent = lan
-    ? `localhost を、この PC の LAN の IP(${world.lan[0]})に置き換えています。同じネットワークの人が入れます。`
-    : '';
+  $('invLan').textContent = lan ? '同じネットワークの人が入れます。' : '';
+  const host = info.host === info.me;
   for (const g of [0, 1] as const) {
     const tm = $('tm' + g);
     const members = info.players.filter((p) => p.group === g && !p.isBot);
-    tm.querySelector('ol')!.innerHTML = '';
-    for (const p of members) {
+    const list = tm.querySelector('ul')!;
+    list.innerHTML = '';
+    const add = (text: string, cls: string) => {
       const li = document.createElement('li');
-      li.textContent =
-        p.name + (p.id === info.host ? '(部屋を作った人)' : '') + (p.id === info.me ? '(あなた)' : '');
-      if (p.id === info.me) li.className = 'me';
-      tm.querySelector('ol')!.appendChild(li);
-    }
-    for (let i = members.length; i < info.teamSize; i++) {
-      const li = document.createElement('li');
-      li.className = 'bot';
-      li.textContent = '(空き:Bot が入る)';
-      tm.querySelector('ol')!.appendChild(li);
-    }
+      li.textContent = text;
+      li.className = cls;
+      list.appendChild(li);
+    };
+    for (const p of members) add(p.name, p.id === info.me ? 'me' : '');
+    for (let i = members.length; i < info.teamSize; i++) add(`Bot(${BOT_LEVEL_NAMES[info.botLevel]})`, 'bot');
     const mine = info.players.find((p) => p.id === info.me)?.group === g;
-    tm.querySelector('button')!.disabled = mine || members.length >= info.teamSize;
+    const join = tm.querySelector('button')!;
+    join.disabled = members.length >= info.teamSize;
+    // 今いるチームでは出さない(場所は空けておき、並びが動かないようにする)
+    join.style.visibility = mine ? 'hidden' : '';
   }
-  const host = info.host === info.me;
-  showLevel('lvLobby', info.botLevel, host);
+  const humans = info.players.filter((p) => !p.isBot).length;
+  for (const b of $('lbSize').querySelectorAll('button')) {
+    const n = Number(b.dataset.n);
+    b.setAttribute('aria-pressed', String(n === info.teamSize));
+    b.disabled = !host || humans > n * 2;
+  }
   $('lbStart').hidden = !host;
-  $('lbWait').textContent = host ? '' : '部屋を作った人が開始するのを待っています。';
+  $('lbWait').hidden = host;
 }

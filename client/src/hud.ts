@@ -9,6 +9,7 @@ import {
   ROUND_TIME,
   SHOP,
   SITES,
+  siteAt,
   WALLS,
   WEAPONS,
   WEAPON_PICKUP_RANGE,
@@ -426,7 +427,7 @@ function dropNearby(): boolean {
 export function roundHud() {
   const r = world.round;
   if (!r || r.phase === 'lobby') clearDeath();
-  R.rnd!.hidden = !r || r.phase === 'waiting';
+  R.rnd!.hidden = !r || r.phase === 'waiting' || r.phase === 'lobby';
   R.moneyRow!.hidden = r?.phase !== 'buy';
   setR('money', self.money.toLocaleString());
   const d = world.device;
@@ -468,6 +469,8 @@ export function roundHud() {
   if (self.actKind || r?.phase === 'matchEnd') hint = '';
   else if (world.online && !self.alive) hint = $('spec').hidden ? '次のラウンドまで待機' : '';
   else if (r?.phase === 'buy') hint = '<kbd>B</kbd> 購入';
+  else if (!world.online)
+    hint = self.hasDevice && siteAt(v.x, v.z) && $('guide').hidden ? '<kbd>F</kbd> 長押しで設置' : '';
   else if (self.hasDevice && r?.phase === 'combat')
     // 装置を持っていることは、戦闘の始めの6秒だけ知らせる
     hint = siteAt(v.x, v.z)
@@ -479,10 +482,4 @@ export function roundHud() {
     hint = '<kbd>F</kbd> 長押しで解除';
   else if (dropNearby()) hint = '<kbd>E</kbd> 拾う';
   setHtml('hint', hint);
-}
-
-function siteAt(x: number, z: number) {
-  const inS = (s: { minX: number; maxX: number; minZ: number; maxZ: number }) =>
-    x >= s.minX && x <= s.maxX && z >= s.minZ && z <= s.maxZ;
-  return inS(SITES.A) || inS(SITES.B);
 }

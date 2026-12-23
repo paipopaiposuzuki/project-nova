@@ -19,9 +19,9 @@ export async function openPair() {
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.addInitScript(() => localStorage.setItem('nova:hq', 'false'));
     await page.goto(url);
-    await page.waitForFunction(() => !document.getElementById('go').disabled, null, { timeout: 30000 });
-    // 1人目は「すぐ遊ぶ」、2人目は招待 URL(?room=ID)で開くと自動で入る
-    if (i === 0) await page.click('#go');
+    await page.waitForFunction(() => !document.getElementById('play').disabled, null, { timeout: 30000 });
+    // 1人目は「すぐ対戦」、2人目は招待 URL(?room=ID)で開くと自動で入る
+    if (i === 0) await page.click('#quick');
     await page.waitForFunction(() => window.__nova?.debug.selfState, null, { timeout: 20000 });
     url = page.url() + (CLIENT_URL.includes('render=0') ? '&render=0' : '');
     await enterGame(page);
@@ -72,11 +72,11 @@ export const serverPlayer = (page, id) =>
 
 export const stats = (page) => page.evaluate(() => ({ ...window.__nova.stats }));
 
-/** 「ゲームに入る」を押してマウスを固定する(固定されていなければ) */
+/** 中央の文字を押してマウスを固定する(固定されていなければ) */
 export async function enterGame(page) {
   for (let i = 0; i < 3; i++) {
     if (await page.evaluate(() => window.__nova.G.locked)) return;
     await page.waitForTimeout(300);
-    if (await page.isVisible('#go')) await page.click('#go');
+    if (await page.isVisible('#play')) await page.click('#play');
   }
 }

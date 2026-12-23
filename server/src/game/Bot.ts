@@ -17,6 +17,7 @@ import {
   nearestNode,
   raycastBoxes,
   segmentThroughSmoke,
+  siteAt,
   weaponAt,
   type NavId,
   type PlayerCommand,
@@ -270,7 +271,7 @@ export class BotBrain {
       if (d.status === 'planted') return { x: d.x, z: d.z, near: 4 };
       if (me.hasDevice) {
         const n = NAV_NODES[siteNode];
-        if (Math.hypot(me.x - n.x, me.z - n.z) < 0.8 && m.siteAt(me.x, me.z)) {
+        if (Math.hypot(me.x - n.x, me.z - n.z) < 0.8 && siteAt(me.x, me.z)) {
           c.use = true;
           return null;
         }

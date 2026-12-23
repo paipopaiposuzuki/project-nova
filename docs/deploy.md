@@ -25,7 +25,7 @@
 5. 「Apply」を押す
    - ビルド(`npm ci --include=dev && npm run build`)に数分かかります
    - 終わると `https://project-nova-xxxx.onrender.com` のような URL ができます
-6. その URL をブラウザで開き、「部屋を作る」を押す
+6. その URL をブラウザで開き、「友達と遊ぶ」を押す
    - 待合室の招待 URL を友達に送れば、一緒に遊べます
 
 ### 更新するとき

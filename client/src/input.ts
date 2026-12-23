@@ -1,23 +1,19 @@
-/** 入力:ポインターロック・マウス・キー・設定画面(試作と同じ)。 */
-import { audio, setVolume } from './audio.ts';
+/** 入力:ポインターロック・マウス・キー。 */
+import { audio } from './audio.ts';
 import { closeBuy, openBuy } from './buy.ts';
 import { closeRules, openRules } from './rules.ts';
-import { cv, resize } from './render.ts';
+import { skipGuide } from './practice.ts';
+import { cv } from './render.ts';
+import { setMessage } from './screens.ts';
+import { closeSettings } from './settingsPanel.ts';
 import { G, curWeapon, player, self, sim, world } from './state.ts';
-import { $, clamp, settings, store, type SettingKey } from './util.ts';
-
-export function showOv(msg?: string) {
-  $('ov').hidden = false;
-  $('go').textContent = '再開する';
-  $('tag').textContent = msg || '一時停止中です。設定を変えてから再開できます。';
-}
+import { clamp, settings } from './util.ts';
 
 export function lock() {
   audio();
   try {
     const r = cv.requestPointerLock() as unknown as Promise<void> | undefined;
-    if (r && r.catch)
-      r.catch(() => showOv('ブラウザが少し待つ必要があります。1秒ほどしてからもう一度押してください。'));
+    if (r && r.catch) r.catch(() => setMessage('1秒ほど待って、もう一度クリックしてください'));
   } catch {
     /* 対応していないブラウザ */
   }
@@ -27,49 +23,19 @@ function clearKeys() {
   for (const k in G.keys) G.keys[k] = false;
 }
 
-export function setQ(hq: boolean) {
-  settings.hq = hq;
-  store.set('hq', hq);
-  $('qHi').setAttribute('aria-pressed', String(hq));
-  $('qLo').setAttribute('aria-pressed', String(!hq));
-  resize();
-}
-
 export function initInput() {
   document.addEventListener('pointerlockchange', () => {
     G.locked = document.pointerLockElement === cv;
     if (G.locked) {
-      $('ov').hidden = true;
+      setMessage('');
       closeBuy();
       closeRules();
-      if (!G.started) {
-        G.started = true;
-        document.body.classList.remove('menu');
-      }
+      closeSettings();
     } else {
       G.mouseDown = false;
       clearKeys();
-      if (!G.buyOpen && !G.rulesOpen) showOv();
     }
   });
-  const fmts: [SettingKey, (v: number) => string][] = [
-    ['sens', (v) => v.toFixed(2)],
-    ['fov', (v) => v + '°'],
-    ['vol', (v) => Math.round(v * 100) + '%'],
-  ];
-  for (const [id, fmt] of fmts) {
-    const el = $<HTMLInputElement>(id);
-    el.value = String(settings[id]);
-    $(id + 'O').textContent = fmt(settings[id]);
-    el.addEventListener('input', () => {
-      settings[id] = +el.value;
-      store.set(id, settings[id]);
-      $(id + 'O').textContent = fmt(+el.value);
-      if (id === 'vol') setVolume(settings.vol);
-    });
-  }
-  $('qHi').addEventListener('click', () => setQ(true));
-  $('qLo').addEventListener('click', () => setQ(false));
   document.addEventListener('mousemove', (e) => {
     if (!G.locked) return;
     const mxv = clamp(e.movementX, -400, 400);
@@ -104,13 +70,19 @@ export function initInput() {
       e.preventDefault();
       closeBuy();
       if (e.code === 'KeyB') lock();
-      else showOv();
       return;
     }
     if (G.rulesOpen) {
       if (e.repeat || (e.code !== 'KeyH' && e.code !== 'Escape')) return;
       e.preventDefault();
       closeRules(e.code === 'KeyH');
+      return;
+    }
+    if (G.settingsOpen) {
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        closeSettings();
+      }
       return;
     }
     // 名前の入力中や購入画面では開かない
@@ -138,6 +110,7 @@ export function initInput() {
         'KeyF',
         'KeyG',
         'KeyE',
+        'KeyX',
       ].includes(e.code)
     )
       e.preventDefault();
@@ -169,6 +142,9 @@ export function initInput() {
         break;
       case 'KeyE':
         G.pend.pickup = true;
+        break;
+      case 'KeyX':
+        skipGuide();
         break;
       case 'KeyB':
         // 対戦中は購入フェーズの間だけ開ける

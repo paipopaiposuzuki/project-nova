@@ -21,7 +21,7 @@ import {
   shotDirection,
   shouldDetonate,
   stepGrenade,
-  SITES,
+  siteAt,
   SPAWNS,
   WEAPONS,
   WEAPON_IDS,
@@ -89,6 +89,8 @@ export interface MatchHooks {
   swing?(msg: SwingMsg): void;
   /** 試合が始まる直前(数値の読み直しに使う) */
   matchStart?(): void;
+  /** 待合室で1チームの人数が変わった */
+  size?(teamSize: number): void;
   /** 足音(走っている人) */
   step?(sid: string, x: number, z: number): void;
 }
@@ -152,7 +154,7 @@ function lineOfSight(a: Vec3, b: Vec3, smokes: readonly Vec3[]): boolean {
 }
 
 export class Match {
-  readonly teamSize: number;
+  teamSize: 2 | 3;
   /** 最後に使った入力で F を押していたか */
   private useHeld = new Map<string, boolean>();
   private bots = new Map<string, BotBrain>();
@@ -239,6 +241,36 @@ export class Match {
     if (this.humans().filter((h) => h.group === group && h !== p).length >= this.teamSize) return false;
     p.group = group;
     p.team = sideOf(group, 1);
+    return true;
+  }
+
+  /** 名前を変える(待合室の間だけ) */
+  rename(sid: string, name: unknown): boolean {
+    const p = this.state.players.get(sid);
+    if (!p || this.round.phase !== 'lobby' || typeof name !== 'string') return false;
+    const n = name.trim().slice(0, 16);
+    if (!n) return false;
+    p.name = n;
+    return true;
+  }
+
+  /** 1チームの人数(2 か 3)を選ぶ(待合室の間、部屋を作った人だけ)。人が入りきらないときは変えない */
+  chooseSize(sid: string, size: unknown): boolean {
+    if (this.round.phase !== 'lobby' || sid !== this.state.host) return false;
+    if ((size !== 2 && size !== 3) || this.humans().length > size * 2) return false;
+    this.teamSize = size;
+    this.round.teamSize = size;
+    // あふれた人は、あとから入った人からもう一方のチームへ移す
+    for (const g of [0, 1] as Group[]) {
+      const over = this.humans()
+        .filter((h) => h.group === g)
+        .slice(size);
+      for (const p of over) {
+        p.group = 1 - g;
+        p.team = sideOf(p.group as Group, 1);
+      }
+    }
+    this.hooks.size?.(size);
     return true;
   }
 
@@ -516,7 +548,7 @@ export class Match {
     // 設置と解除(F を押し続ける)
     for (const [sid, p] of this.state.players) {
       const holding = p.alive && !!this.useHeld.get(sid);
-      if (holding && p.hasDevice && p.team === 'attack' && p.ground && this.siteAt(p.x, p.z)) {
+      if (holding && p.hasDevice && p.team === 'attack' && p.ground && siteAt(p.x, p.z)) {
         p.actKind = 1;
         p.act += dt;
         if (p.act >= ROUND_TIME.plant) this.plant(sid, p);
@@ -558,12 +590,6 @@ export class Match {
     if (res) this.endRound(res.winner, res.reason);
   }
 
-  siteAt(x: number, z: number): 'A' | 'B' | '' {
-    if (inBox(x, z, SITES.A)) return 'A';
-    if (inBox(x, z, SITES.B)) return 'B';
-    return '';
-  }
-
   private plant(sid: string, p: PlayerState) {
     const d = this.device;
     d.status = 'planted';
@@ -571,7 +597,7 @@ export class Match {
     d.x = p.x;
     d.y = p.y;
     d.z = p.z;
-    d.site = this.siteAt(p.x, p.z);
+    d.site = siteAt(p.x, p.z);
     d.timeLeft = ROUND_TIME.detonate;
     p.hasDevice = false;
     p.act = 0;

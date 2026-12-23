@@ -475,10 +475,16 @@ try {
   };
   const host = await ctx();
   await host.goto('http://localhost:5173/?render=0');
-  await host.waitForFunction(() => !document.getElementById('go').disabled, null, { timeout: 30000 });
-  await host.fill('#pname', 'ホスト');
-  await host.click('#mkRoom2');
+  await host.waitForFunction(() => !document.getElementById('play').disabled, null, { timeout: 30000 });
+  await host.click('#friends');
   await host.waitForFunction(() => !document.getElementById('lobby').hidden, null, { timeout: 15000 });
+  // 待合室で名前と人数を変える
+  await host.fill('#lbName', 'ホスト');
+  await host.press('#lbName', 'Enter');
+  await host.click('#lbSize [data-n="2"]');
+  await host.waitForFunction(() => document.querySelectorAll('#tm0 li').length === 2, null, {
+    timeout: 5000,
+  });
   const invite = await host.inputValue('#invUrl');
   const guest = await ctx();
   // 招待 URL は LAN の IP に置き換わっていることがあるので、テストでは localhost で開く
@@ -489,6 +495,16 @@ try {
   await host.waitForFunction(() => document.querySelectorAll('#tm0 li:not(.bot)').length === 2, null, {
     timeout: 5000,
   });
+  const seen = await guest.evaluate(() => ({
+    names: [...document.querySelectorAll('#tm0 li')].map((e) => e.textContent),
+    size: document.querySelector('#lbSize [aria-pressed="true"]').textContent,
+    locked: [...document.querySelectorAll('#lbSize button')].every((b) => b.disabled),
+  }));
+  check(
+    '9f. 待合室で変えた名前と人数が友達にも出て、人数は部屋を作った人だけが変えられる',
+    seen.names.includes('ホスト') && seen.size === '2対2' && seen.locked,
+    `${seen.names.join('・')}、${seen.size}`,
+  );
   const startVisible = [await host.isVisible('#lbStart'), await guest.isVisible('#lbStart')];
   check(
     '9a. 部屋を作ると待合室と招待 URL が出て、URL で友達が入りチームを選べる',
@@ -498,7 +514,7 @@ try {
   // 9d. Bot の強さ:部屋を作った人だけが選べ、全員に見える
   const level = (p) =>
     p.evaluate(() => {
-      const bs = [...document.querySelectorAll('#lvLobby button')];
+      const bs = [...document.querySelectorAll('#lv button')];
       return {
         on: bs
           .filter((x) => x.getAttribute('aria-pressed') === 'true')
@@ -507,23 +523,25 @@ try {
         enabled: bs.every((x) => !x.disabled),
       };
     });
-  await host.click('#lvLobby [data-lv="hard"]');
+  for (const p of [host, guest]) await p.click('#setBtn');
+  await host.click('#lv [data-lv="hard"]');
   for (const p of [host, guest])
     await p
       .waitForFunction(
-        () => document.querySelector('#lvLobby [data-lv="hard"]').getAttribute('aria-pressed') === 'true',
+        () => document.querySelector('#lv [data-lv="hard"]').getAttribute('aria-pressed') === 'true',
         null,
         { timeout: 5000 },
       )
       .catch(() => {});
   const lv = [await level(host), await level(guest)];
+  for (const p of [host, guest]) await p.keyboard.press('Escape');
   check(
     '9d. 待合室で部屋を作った人が Bot の強さを選ぶと、友達の画面にも出る',
     lv[0].on === 'hard' && lv[1].on === 'hard' && lv[0].enabled && !lv[1].enabled,
     `作った人 ${lv[0].on}、友達 ${lv[1].on}(押せる ${lv[1].enabled})`,
   );
   // 9e. ルール画面:待合室ではボタンで開いて閉じられる
-  await guest.click('#rulesLb');
+  await guest.click('#rulesBtn');
   const rulesLobby = await guest.textContent('#rulesBody');
   await guest.keyboard.press('Escape');
   const lobbyBack = (await guest.isHidden('#rules')) && (await guest.isVisible('#lobby'));
@@ -549,7 +567,7 @@ try {
   await guest.waitForFunction(() => !window.__nova.G.locked, null, { timeout: 5000 }).catch(() => {});
   const inGame = {
     rules: await guest.isVisible('#rules'),
-    pause: await guest.isVisible('#ov'),
+    pause: await guest.isVisible('#home'),
     text: await guest.textContent('#rulesBody'),
     // 小さい画面でも、最後の項目までスクロールして見られる
     bottom: await guest.evaluate(() => {

@@ -4,10 +4,9 @@
  *   サーバーの答えが届くと巻き戻して入力を再計算する。他プレイヤーは約100ms遅らせて補間する。
  * - オフライン(サーバーにつながらないとき):同じ計算を手元だけで回す(練習場)。
  */
-import { Client, Callbacks, type Room } from '@colyseus/sdk';
+import { Client, Callbacks, CloseCode, type Room } from '@colyseus/sdk';
 import { Predict, type Reconciler } from '@colyseus/sdk/predict';
 import {
-  BOT_LEVEL_NAMES,
   DEFAULT_SERVER_PORT,
   INTERP_DELAY_MS,
   MOVE_DT,
@@ -43,7 +42,7 @@ import {
   type RemoteState,
   type ValueFn,
 } from './others.ts';
-import { G, newSim, player, self, world, type DeviceView, type DropView, type RoundView } from './state.ts';
+import { G, player, self, world, type DeviceView, type DropView, type RoundView } from './state.ts';
 import {
   addDrop,
   addGrenade,
@@ -54,6 +53,8 @@ import {
   updateGrenades,
   type GrenadeView,
 } from './props.ts';
+import { practiceBought, practiceStep, startPractice, stopPractice, updatePractice } from './practice.ts';
+import { setMessage } from './screens.ts';
 import { S, at } from './audio.ts';
 import { showDeath, showHurt } from './hud.ts';
 import { $ } from './util.ts';
@@ -145,7 +146,10 @@ const offline = {
       while (this.acc >= MOVE_DT) {
         this.acc -= MOVE_DT;
         this.prev = { x: s.x, y: s.y, z: s.z };
-        presentLocalStep(stepPlayer(s, buildCommand(), MOVE_DT, this.seed), s);
+        const c = buildCommand();
+        const ev = stepPlayer(s, c, MOVE_DT, this.seed);
+        presentLocalStep(ev, s);
+        practiceStep(ev, c, s, MOVE_DT);
       }
     } else this.acc = 0;
     const k = this.acc / MOVE_DT;
@@ -236,11 +240,6 @@ function updateOnline() {
     self.view = { x: me.value('x'), y: me.value('y'), z: me.value('z'), cr: me.value('cr') };
   }
   $('rtt').textContent = String(Math.round(room.clock.smoothedRtt()));
-  // 見えている人しか届かないので、人数ではなく試合の形を出す
-  const rd = world.round;
-  $('pc').textContent = rd
-    ? `${rd.teamSize}対${rd.teamSize}・${rd.humans}人${rd.bots ? `+Bot ${rd.bots}(${BOT_LEVEL_NAMES[world.botLevel]})` : ''}`
-    : '';
 }
 
 /** 入り方:部屋を作る(友達と遊ぶ。待合室で集まってから始める)/ URL の部屋に入る / すぐ遊ぶ(Bot と、空いている部屋へ) */
@@ -251,8 +250,6 @@ export type ConnectMode =
 
 /** つながったら true。失敗したらオフラインのまま */
 export async function connect(name: string, mode: ConnectMode): Promise<boolean> {
-  const status = $('net');
-  status.textContent = '接続中…';
   try {
     const client = new Client(serverUrl());
     const r =
@@ -261,15 +258,15 @@ export async function connect(name: string, mode: ConnectMode): Promise<boolean>
         : 'join' in mode
           ? await client.joinById(mode.join, { name })
           : await client.joinOrCreate(ROOM_NAME, { name, ...mode.quick });
+    stopPractice();
     room = r;
+    lastRoundNum = -1;
     predict = Predict.get(r, { mode: 'lerp', delay: INTERP_DELAY_MS });
     predict.attachAll('players', { fields: ['x', 'y', 'z', 'cr'], mode: 'lerp', snap: 3 });
     predict.attachAll('players', { fields: ['yaw', 'pitch'], mode: 'lerp', angle: true });
     predict.attachAll('grenades', { fields: ['x', 'y', 'z'], mode: 'lerp', snap: 4 });
     input = r.input({ mode: 'reliable' });
-    status.textContent = '';
-    $('room-id').textContent = r.roomId;
-    $('pcw').hidden = false;
+    $('rttRow').hidden = false;
     history.replaceState(null, '', `?room=${r.roomId}`);
     const cb = Callbacks.get(r);
     cb.onAdd('players', (p: unknown, id: unknown) => {
@@ -304,8 +301,11 @@ export async function connect(name: string, mode: ConnectMode): Promise<boolean>
     r.onMessage('hello', (m: HelloMsg) => (world.lan = m.lan ?? []));
     // サーバーと同じ数値で計算する(tuning.json)
     r.onMessage('tuning', (m: { t: unknown }) => applyTuning(m.t));
-    r.onLeave(() => {
-      status.textContent = '切断されました';
+    r.onLeave((code) => {
+      // 自分で出たとき(4000)は知らせない
+      if (code !== CloseCode.CONSENTED) setMessage('切断されました');
+      history.replaceState(null, '', location.pathname);
+      if (G.locked) document.exitPointerLock();
       room = null;
       predict = null;
       input = null;
@@ -319,13 +319,11 @@ export async function connect(name: string, mode: ConnectMode): Promise<boolean>
       world.round = null;
       world.device = null;
       world.drops.clear();
-      self.sim = newSim(self.view.x, self.view.z);
-      self.alive = true;
-      $('pcw').hidden = true;
+      startPractice();
+      $('rttRow').hidden = true;
     });
     return true;
   } catch {
-    status.textContent = '';
     return false;
   }
 }
@@ -354,6 +352,11 @@ export function lobbyInfo() {
   };
 }
 export const chooseTeam = (group: 0 | 1) => room?.send('team', { group });
+export const chooseSize = (size: 2 | 3) => room?.send('size', { size });
+/** 名前を変える(待合室の間だけ効く) */
+export const rename = (name: string) => room?.send('name', { name });
+/** 自分から部屋を出る */
+export const leaveRoom = () => void room?.leave();
 export const chooseBotLevel = (level: BotLevel) => room?.send('botLevel', { level });
 export const startMatch = () => room?.send('start');
 
@@ -363,7 +366,10 @@ export function updateSession(dt: number, time: number) {
     updateOnline();
     updateRemotes(dt, time, remoteValue);
     updateGrenades(dt, time, (g, f) => predict!.value(g, f));
-  } else offline.update(dt);
+  } else {
+    offline.update(dt);
+    updatePractice(dt, time);
+  }
 }
 
 /** 買う。オンラインはサーバーが確かめる(購入フェーズ・お金)。オフラインの練習場は無料 */
@@ -371,6 +377,7 @@ export function buyItem(item: ShopItem) {
   if (room) room.send('buy', { weapon: item });
   else if (item === 'lightArmor' || item === 'fullArmor') self.armor = Math.max(self.armor, SHOP[item].armor);
   else equipWeapon(self.sim, item as WeaponId);
+  if (!room) practiceBought();
 }
 
 /** 自動テスト用 */
