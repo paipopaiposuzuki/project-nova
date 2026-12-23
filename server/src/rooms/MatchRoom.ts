@@ -4,6 +4,7 @@ import {
   MAX_REWIND_MS,
   PATCH_RATE,
   PLAYER,
+  ROOM_ID_PATTERN,
   SHOP_ITEMS,
   SIM_RATE,
   type BuyMsg,
@@ -30,6 +31,8 @@ export interface CreateOptions {
   botLevel?: string;
   /** 友達と遊ぶ部屋:マッチメイキングに出さず(URL を知っている人だけ入れる)、待合室で集まってから始める */
   private?: boolean;
+  /** 部屋の番号。招待 URL の部屋が消えていたとき(サーバーが眠ったなど)、同じ URL で作り直すために使う */
+  roomId?: string;
 }
 
 /**
@@ -59,7 +62,18 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     return { x: v.value(t, 'x'), y: v.value(t, 'y'), z: v.value(t, 'z'), cr: v.value(t, 'cr') };
   };
 
+  /** 今ある、番号を指定して作った部屋 */
+  private static reused = new Set<string>();
+
   override onCreate(options: CreateOptions = {}) {
+    if (options.roomId !== undefined) {
+      const id = String(options.roomId);
+      // 友達の部屋だけ。同時に2人が作ろうとしたら、2人目は断る(クライアントは入り直す)
+      if (!options.private || !ROOM_ID_PATTERN.test(id) || MatchRoom.reused.has(id))
+        throw new Error('この番号の部屋は作れません');
+      MatchRoom.reused.add(id);
+      this.roomId = id;
+    }
     const teamSize = options.size === 2 ? 2 : 3;
     this.maxClients = teamSize * 2;
     this.patchRate = 1000 / PATCH_RATE;
@@ -148,7 +162,10 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     client.view = new StateView();
     this.shown.set(client.sessionId, new Set());
     this.updateView(client);
-    client.send('hello', { lan: lanAddresses() } satisfies HelloMsg);
+    client.send('hello', {
+      lan: lanAddresses(),
+      url: process.env.NOVA_PUBLIC_URL ?? '',
+    } satisfies HelloMsg);
     client.send('tuning', { t: currentTuning() });
   }
 
@@ -188,6 +205,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
   }
 
   override onDispose() {
+    MatchRoom.reused.delete(this.roomId);
     this.offTuning?.();
   }
 

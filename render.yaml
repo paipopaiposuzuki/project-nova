@@ -1,5 +1,6 @@
-# Render の Blueprint(無料プランで、ゲームサーバーが画面も配る)。手順は docs/deploy.md
+# Render の Blueprint(どちらも無料)。手順は docs/deploy.md
 services:
+  # ゲームサーバー。15分使われないと眠り、起きるまで約1分かかる。今までの URL で開いた人のために、画面も配る
   - type: web
     name: project-nova
     runtime: node
@@ -13,5 +14,30 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NODE_VERSION
+        value: '22'
+      # NOVA_PUBLIC_URL(下の静的サイトの URL)は、Render の画面で1度だけ入れる(docs/deploy.md)
+
+  # 画面(静的サイト)。眠らないので、開いてすぐ練習できる。友達に送るのはこちらの URL
+  - type: web
+    name: project-nova-play
+    runtime: static
+    # サーバーの URL が渡っていなければ、つながらない画面を公開せずにビルドを失敗させる
+    buildCommand: test -n "$VITE_SERVER_URL" && npm ci --include=dev && npm run build
+    staticPublishPath: client/dist
+    # 画面に関係のない変更(サーバー・文書・tuning.json)では作り直さない
+    buildFilter:
+      paths:
+        - client/**
+        - shared/**
+        - package.json
+        - package-lock.json
+        - tsconfig.base.json
+    envVars:
+      - key: VITE_SERVER_URL
+        fromService:
+          type: web
+          name: project-nova
+          envVarKey: RENDER_EXTERNAL_URL
       - key: NODE_VERSION
         value: '22'

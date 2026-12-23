@@ -6,7 +6,7 @@ import { applyTuning } from '@nova/shared';
 import { lock } from './input.ts';
 import { focusBack, focusInto } from './screens.ts';
 import { ruleSections, type RuleSection } from './rulebook.ts';
-import { serverHttpUrl } from './session.ts';
+import { serverHttpUrl } from './server.ts';
 import { G, world } from './state.ts';
 import { $ } from './util.ts';
 

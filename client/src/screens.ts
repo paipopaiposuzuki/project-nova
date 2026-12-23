@@ -25,7 +25,7 @@ export function focusBack() {
 }
 
 let entered = false;
-export function updateScreens(busy: boolean) {
+export function updateScreens(busy: boolean, status: string) {
   const inLobby = world.round?.phase === 'lobby';
   if (!world.online || inLobby) entered = false;
   else if (G.locked) entered = true;
@@ -41,5 +41,8 @@ export function updateScreens(busy: boolean) {
   $('leave').hidden = !world.online;
   for (const id of ['friends', 'quick', 'play']) $<HTMLButtonElement>(id).disabled = busy;
   $('play').textContent = !world.online ? 'クリックで練習' : entered ? 'クリックで再開' : 'クリックで参加';
-  $('homeMsg').textContent = message;
+  const text = message || status;
+  $('homeMsg').textContent = text;
+  // 練習中は、画面の上に小さく出す
+  $('notice').textContent = G.locked ? text : '';
 }

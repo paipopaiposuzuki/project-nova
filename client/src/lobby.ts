@@ -3,9 +3,10 @@
  * - ホーム:「クリックで練習」「友達と遊ぶ」「すぐ対戦」。招待 URL(?room=ID)で開いたら、その部屋へ自動で入る
  * - 待合室:招待 URL のコピー、チーム、人数、名前、部屋を作った人の「開始」
  */
-import { BOT_LEVEL_NAMES } from '@nova/shared';
+import { BOT_LEVEL_NAMES, ROOM_ID_PATTERN } from '@nova/shared';
 import { lock } from './input.ts';
 import { setMessage } from './screens.ts';
+import { server, wakeServer } from './server.ts';
 import {
   chooseSize,
   chooseTeam,
@@ -22,15 +23,57 @@ import { $ } from './util.ts';
 let busy = false;
 export const isBusy = () => busy;
 
+/** サーバーが起きるのを待っている入り方。待っている間も練習でき、別の入り方を選び直せる */
+let pending: ConnectMode | null = null;
+
 async function enter(mode: ConnectMode) {
   if (busy) return;
-  busy = true;
-  setMessage('サーバーにつないでいます…');
-  const ok = await connect(playerName(), mode);
-  busy = false;
-  setMessage(ok ? '' : 'つながりませんでした。少し待って、もう一度試してください。練習はできます。');
-  // 待合室でなければそのまま対戦へ(ブラウザが許せばマウスを固定する)
-  if (ok && 'quick' in mode) lock();
+  const waiting = pending !== null;
+  pending = mode;
+  setMessage('');
+  // すでに待っているなら、入り方だけを差し替える
+  if (waiting) return;
+  // 起きていれば、すぐつなぐ。つながらなければ、起きるのを待ってもう一度だけ試す
+  for (let retry = server.status === 'ready' ? 1 : 0; ; retry--) {
+    if (server.status !== 'ready') await wakeServer();
+    const m: ConnectMode = pending;
+    busy = true;
+    const result = await connect(playerName(), m);
+    busy = false;
+    if (result === 'failed' && retry > 0) {
+      server.status = 'checking';
+      continue;
+    }
+    pending = null;
+    if (result === 'full') setMessage('この部屋は満員です');
+    else if (result === 'failed') setMessage('つながりませんでした。もう一度試してください');
+    // 待合室でなければそのまま対戦へ(押してすぐのときだけ、ブラウザがマウスの固定を許す)
+    else if ('quick' in m && !G.locked && navigator.userActivation?.isActive) lock();
+    return;
+  }
+}
+
+/** サーバーと接続の様子(ホームと練習中に小さく出す)。知らせることがなければ空 */
+export function statusText(): string {
+  if (world.online) return '';
+  if (busy) return 'サーバーにつないでいます';
+  const goal = pending && ('quick' in pending ? '対戦が始まります' : '待合室に入ります');
+  switch (server.status) {
+    case 'waking':
+      return 'サーバーを起動しています' + (goal ? `。準備ができたら${goal}` : '');
+    case 'down':
+      return 'サーバーにつながりません。練習はできます';
+    case 'updating':
+      return 'サーバーを新しくしています。少し待ってください';
+    case 'stale':
+      return '新しい版があります。ページを読み込み直してください';
+    case 'ready':
+      return server.wokeAt && performance.now() - server.wokeAt < 6000
+        ? '準備ができました。対戦できます'
+        : '';
+    default:
+      return '';
+  }
 }
 
 export function initEntry() {
@@ -69,17 +112,18 @@ export function initEntry() {
     // 開始を押した操作でそのままマウスを固定する
     lock();
   });
-  // 招待 URL で開いたら自動で入る
+  // 開いたらすぐ、裏でサーバーを起こす。招待 URL で開いたら、起きしだい自動で入る
   const roomId = new URLSearchParams(location.search).get('room');
-  if (roomId) void enter({ join: roomId });
+  if (roomId && ROOM_ID_PATTERN.test(roomId)) void enter({ join: roomId });
+  else void wakeServer();
 }
 
-/** 招待 URL。localhost で開いているときは、このPCの LAN の IP に置き換える */
+/** 招待 URL。画面が静的サイトにあるときはその住所、localhost で開いているときはこのPCの LAN の IP にする */
 function inviteUrl(roomId: string): { url: string; lan: boolean } {
-  const u = new URL(location.href);
+  const u = new URL(world.publicUrl || location.href);
   u.search = `?room=${roomId}`;
   let lan = false;
-  if ((u.hostname === 'localhost' || u.hostname === '127.0.0.1') && world.lan[0]) {
+  if (!world.publicUrl && (u.hostname === 'localhost' || u.hostname === '127.0.0.1') && world.lan[0]) {
     u.hostname = world.lan[0];
     lan = true;
   }

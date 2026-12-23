@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { boot, type ColyseusTestServer } from '@colyseus/testing';
-import { ROOM_NAME } from '@nova/shared';
+import { PROTOCOL, ROOM_NAME } from '@nova/shared';
 import { createServer } from '../src/app.ts';
 import type { MatchRoom } from '../src/rooms/MatchRoom.ts';
 
@@ -54,6 +54,29 @@ describe('MatchRoom', () => {
   it('/tuning は今の数値の上書きを返す', async () => {
     const res = await colyseus.http.get('/tuning');
     expect(res.data).toEqual({ t: null });
+  });
+
+  it('/health と /tuning は別の URL の画面からも読め、通信の形の番号を返す', async () => {
+    const h = await colyseus.http.get('/health');
+    expect(h.data).toEqual({ ok: true, protocol: PROTOCOL });
+    for (const r of [h, await colyseus.http.get('/tuning')])
+      expect(new Headers(r.headers as Record<string, string>).get('access-control-allow-origin')).toBe('*');
+  });
+
+  it('招待 URL の部屋が消えていたら、同じ番号で作り直せる。今ある番号・変な番号・公開の部屋では作れない', async () => {
+    const make = (roomId: string, isPrivate = true) =>
+      colyseus.sdk.create(ROOM_NAME, { private: isPrivate, roomId });
+    const a = await make('AbCd_12-x');
+    expect(a.roomId).toBe('AbCd_12-x');
+    const b = await colyseus.sdk.joinById('AbCd_12-x');
+    expect(b.roomId).toBe(a.roomId);
+    await expect(make('AbCd_12-x')).rejects.toBeTruthy();
+    await expect(make('a:b/../c')).rejects.toBeTruthy();
+    await expect(make('public-1', false)).rejects.toBeTruthy();
+    await Promise.all([a.leave(), b.leave()]);
+    await new Promise((r) => setTimeout(r, 300));
+    const c = await make('AbCd_12-x');
+    expect(c.roomId).toBe('AbCd_12-x');
   });
 
   it('6人で満員になる', async () => {

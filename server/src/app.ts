@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { defineRoom, defineServer } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { ROOM_NAME } from '@nova/shared';
+import { PROTOCOL, ROOM_NAME } from '@nova/shared';
 import { MatchRoom } from './rooms/MatchRoom.ts';
 import { currentTuning } from './tuning.ts';
 
@@ -25,11 +25,12 @@ export function createServer(opts: { serveClient?: boolean } = {}) {
       [ROOM_NAME]: defineRoom(MatchRoom).filterBy(['size', 'botLevel']),
     },
     express: (app) => {
-      // 公開先の死活確認用
+      // 公開先の死活確認と、画面が「起きたか」「通信の形が合うか」を確かめるため(画面は別の URL から読む)
       app.get('/health', (_req, res) => {
-        res.json({ ok: true });
+        res.set('Access-Control-Allow-Origin', '*').set('Cache-Control', 'no-store');
+        res.json({ ok: true, protocol: PROTOCOL });
       });
-      // 今の数値の上書き。部屋に入る前のルール画面が使う(開発中は画面と別のポートなので、どこからでも読める)
+      // 今の数値の上書き。部屋に入る前のルール画面が使う(画面は別の URL なので、どこからでも読める)
       app.get('/tuning', (_req, res) => {
         res.set('Access-Control-Allow-Origin', '*').set('Cache-Control', 'no-store');
         res.json({ t: currentTuning() });

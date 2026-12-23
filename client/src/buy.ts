@@ -21,10 +21,11 @@ import { G, self, sim, world } from './state.ts';
 import { $, V3 } from './util.ts';
 import { buildItem } from './viewmodel.ts';
 
-let thumbs: Partial<Record<ItemId, string>> = {};
+/** 品物の絵。重いので、初めて購入画面を開いたときに作る(起動を待たせない) */
+let thumbs: Partial<Record<ItemId, string>> | null = null;
 
 /** 武器のモデルを横から描いた絵を作る */
-export function makeThumbs() {
+function makeThumbs() {
   const out: Partial<Record<ItemId, string>> = {};
   try {
     const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -98,7 +99,7 @@ function rangeText(k: WeaponId) {
   const label = good.map((r) => RANGES[r].name).join('・');
   return `<span class="rg" role="img" aria-label="得意な距離 ${label}">${RANGE_IDS.map((r) => `<i${good.includes(r) ? ' class="on"' : ''}>${RANGES[r].name}</i>`).join('')}</span>`;
 }
-const thumb = (k: ItemId) => (thumbs[k] ? `<img src="${thumbs[k]}" alt="">` : '');
+const thumb = (k: ItemId) => (thumbs?.[k] ? `<img src="${thumbs[k]}" alt="">` : '');
 
 function renderCards() {
   const s = sim();
@@ -145,6 +146,7 @@ export function refreshBuy() {
 }
 
 export function openBuy() {
+  if (!thumbs) makeThumbs();
   G.buyOpen = true;
   renderCards();
   $('buy').hidden = false;

@@ -4,10 +4,9 @@
  *   サーバーの答えが届くと巻き戻して入力を再計算する。他プレイヤーは約100ms遅らせて補間する。
  * - オフライン(サーバーにつながらないとき):同じ計算を手元だけで回す(練習場)。
  */
-import { Client, Callbacks, CloseCode, type Room } from '@colyseus/sdk';
+import { Client, Callbacks, CloseCode, ErrorCode, type Room } from '@colyseus/sdk';
 import { Predict, type Reconciler } from '@colyseus/sdk/predict';
 import {
-  DEFAULT_SERVER_PORT,
   INTERP_DELAY_MS,
   MOVE_DT,
   ROOM_NAME,
@@ -55,6 +54,8 @@ import {
 } from './props.ts';
 import { practiceBought, practiceStep, startPractice, stopPractice, updatePractice } from './practice.ts';
 import { setMessage } from './screens.ts';
+import { serverHttpUrl } from './server.ts';
+import { entryBotLevel } from './settingsPanel.ts';
 import { S, at } from './audio.ts';
 import { showDeath, showHurt } from './hud.ts';
 import { $ } from './util.ts';
@@ -91,18 +92,6 @@ type ServerPlayer = PlayerSimState &
     group: number;
     blind: number;
   };
-
-export function serverUrl(): string {
-  const env = import.meta.env.VITE_SERVER_URL as string | undefined;
-  if (env) return env;
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  // 開発中は Vite(5173)とサーバー(2567)が別。本番はサーバーが画面も配るので同じ場所
-  if (import.meta.env.DEV) return `${proto}://${location.hostname}:${DEFAULT_SERVER_PORT}`;
-  return `${proto}://${location.host}`;
-}
-
-/** 画面と同じサーバーの http の住所(数値の取り寄せ用) */
-export const serverHttpUrl = () => serverUrl().replace(/^ws/, 'http');
 
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -248,15 +237,39 @@ export type ConnectMode =
   | { join: string }
   | { quick: { size: 2 | 3; botLevel: BotLevel } };
 
-/** つながったら true。失敗したらオフラインのまま */
-export async function connect(name: string, mode: ConnectMode): Promise<boolean> {
+/** connect の結果:つながった / 部屋が満員 / つながらない(眠っているなど) */
+export type ConnectResult = 'ok' | 'full' | 'failed';
+
+/** 招待 URL の部屋に入る。部屋が消えていたら(サーバーが眠ったなど)、同じ番号で作り直す */
+async function joinInvited(client: Client, roomId: string, name: string): Promise<Room> {
   try {
-    const client = new Client(serverUrl());
+    return await client.joinById(roomId, { name });
+  } catch (e) {
+    if ((e as { code?: number }).code !== ErrorCode.MATCHMAKE_INVALID_ROOM_ID) throw e;
+  }
+  try {
+    return await client.create(ROOM_NAME, {
+      name,
+      size: 3,
+      botLevel: entryBotLevel(),
+      private: true,
+      roomId,
+    });
+  } catch {
+    // 満員か、ほかの人が先に作り直した
+    return client.joinById(roomId, { name });
+  }
+}
+
+/** 失敗したらオフラインのまま */
+export async function connect(name: string, mode: ConnectMode): Promise<ConnectResult> {
+  try {
+    const client = new Client(serverHttpUrl());
     const r =
       'create' in mode
         ? await client.create(ROOM_NAME, { name, ...mode.create, private: true })
         : 'join' in mode
-          ? await client.joinById(mode.join, { name })
+          ? await joinInvited(client, mode.join, name)
           : await client.joinOrCreate(ROOM_NAME, { name, ...mode.quick });
     stopPractice();
     room = r;
@@ -298,7 +311,7 @@ export async function connect(name: string, mode: ConnectMode): Promise<boolean>
       stepCount.n++;
       at(m, 9, () => S.step());
     });
-    r.onMessage('hello', (m: HelloMsg) => (world.lan = m.lan ?? []));
+    r.onMessage('hello', (m: HelloMsg) => Object.assign(world, { lan: m.lan ?? [], publicUrl: m.url ?? '' }));
     // サーバーと同じ数値で計算する(tuning.json)
     r.onMessage('tuning', (m: { t: unknown }) => applyTuning(m.t));
     r.onLeave((code) => {
@@ -322,9 +335,9 @@ export async function connect(name: string, mode: ConnectMode): Promise<boolean>
       startPractice();
       $('rttRow').hidden = true;
     });
-    return true;
-  } catch {
-    return false;
+    return 'ok';
+  } catch (e) {
+    return (e as { code?: number }).code === ErrorCode.MATCHMAKE_INVALID_ROOM_ID ? 'full' : 'failed';
   }
 }
 

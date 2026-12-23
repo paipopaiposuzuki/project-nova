@@ -2,6 +2,15 @@
 
 export const ROOM_NAME = 'match';
 
+/**
+ * 通信の形の番号。画面とサーバーは別々に更新されるので、食い違ったまま遊ばないように /health で比べる。
+ * このファイルか server/src/rooms/MatchState.ts の形を変えたら1つ増やす(server/test/protocol.test.ts が知らせる)
+ */
+export const PROTOCOL = 1;
+
+/** 部屋の番号として受け付ける形(招待 URL の ?room=) */
+export const ROOM_ID_PATTERN = /^[\w-]{6,20}$/;
+
 /** サーバーの更新回数(回/秒) */
 export const TICK_RATE = 30;
 
@@ -108,9 +117,12 @@ export interface SwingMsg {
   hit: boolean;
 }
 
-/** サーバー → 入った人:部屋を作ったPCの LAN の IP(招待 URL の localhost を置き換えるため) */
+/** サーバー → 入った人:招待 URL を作るための情報 */
 export interface HelloMsg {
+  /** 部屋を作ったPCの LAN の IP(localhost を置き換える) */
   lan: string[];
+  /** 招待 URL に使う画面の住所(サーバーの環境変数 NOVA_PUBLIC_URL。なければ空) */
+  url: string;
 }
 
 /** 撃破の武器の番号:ナイフ */

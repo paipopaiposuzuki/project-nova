@@ -84,6 +84,8 @@ export const world = {
   online: false,
   /** 部屋を作ったPCの LAN の IP(招待 URL 用) */
   lan: [] as string[],
+  /** 招待 URL に使う画面の住所(空なら、今開いている場所) */
+  publicUrl: '',
   /** 自分のチーム(0 / 1) */
   group: 0,
   /** 部屋の Bot の強さ */

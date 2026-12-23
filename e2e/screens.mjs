@@ -198,7 +198,9 @@ try {
       .map((e) => e.id),
   );
   // nums・act・feed などの入れ物は、中身がなければ何も描かない
-  const shapes = visible.filter((id) => !['hint', 'nums', 'hurt', 'feed', 'rnd', 'vit', 'gun'].includes(id));
+  const shapes = visible.filter(
+    (id) => !['notice', 'hint', 'nums', 'hurt', 'feed', 'rnd', 'vit', 'gun'].includes(id),
+  );
   check(
     '戦闘中にいつも出るのは、得点・時間・地図・体力・アーマー・武器名・弾数・照準だけ',
     extra.length === 0 && shapes.sort().join() === 'ch,mmc',

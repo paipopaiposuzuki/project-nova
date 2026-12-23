@@ -1,6 +1,6 @@
 /** 起動と毎フレームの処理(試作の frame / boot)。 */
 import { eyeHeight } from '@nova/shared';
-import { makeThumbs, refreshBuy } from './buy.ts';
+import { refreshBuy } from './buy.ts';
 import { cameraInSmoke, updateProps } from './props.ts';
 import { updateFx } from './fx.ts';
 import { clearDeath, countFps, deathBanner, drawMinimap, hud, roundHud, updateHudFx } from './hud.ts';
@@ -8,7 +8,7 @@ import { initInput } from './input.ts';
 import { initRules, refreshRules } from './rules.ts';
 import { cam, renderFrame } from './render.ts';
 import { debug, updateSession } from './session.ts';
-import { initEntry, isBusy, updateLobby } from './lobby.ts';
+import { initEntry, isBusy, statusText, updateLobby } from './lobby.ts';
 import { aliveAllies, hideRemote, remoteEye } from './others.ts';
 import { startPractice, updateGuide } from './practice.ts';
 import { updateScreens } from './screens.ts';
@@ -67,7 +67,7 @@ function frame(now: number) {
   listener.z = cam.position.z;
   listener.yaw = cam.rotation.y;
   updateLobby(dt);
-  updateScreens(isBusy());
+  updateScreens(isBusy(), statusText());
   refreshSettings();
   updateScreenFx(dt);
   updateWorld(dt, G.time);
@@ -132,7 +132,6 @@ function boot() {
   startPractice();
   initEntry();
   buildVM();
-  makeThumbs();
   requestAnimationFrame(frame);
 }
 

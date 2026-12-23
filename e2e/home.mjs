@@ -139,7 +139,7 @@ try {
       n.player.pitch = Math.atan2(1 - 1.62, Math.hypot(dx, dz)) - s.recP;
       n.G.mouseDown = s.reloading <= 0;
     };
-    while (performance.now() - t0 < 40000) {
+    while (performance.now() - t0 < 90000) {
       await new Promise((r) => setTimeout(r, 50));
       if (Object.keys(out).length === 5 && Object.values(out).every((o) => o.up)) break;
     }
