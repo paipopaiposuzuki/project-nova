@@ -84,6 +84,8 @@ export interface DropView {
 }
 export const world = {
   online: false,
+  /** 通信が切れて、つなぎ直しているところ */
+  reconnecting: false,
   /** 部屋を作ったPCの LAN の IP(招待 URL 用) */
   lan: [] as string[],
   /** 招待 URL に使う画面の住所(空なら、今開いている場所) */

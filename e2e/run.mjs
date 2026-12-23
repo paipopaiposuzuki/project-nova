@@ -556,6 +556,9 @@ try {
       bots: [...s.players.values()].filter((p) => p.isBot).map((p) => p.group),
     };
   });
+  await host.waitForTimeout(500);
+  const hostLocked = await host.evaluate(() => window.__nova.G.locked);
+  check('9g. 開始を押した人は、遅延があってもそのまま操作できる', hostLocked);
   await enterGame(guest);
   const guestLocked = await guest.evaluate(() => window.__nova.G.locked);
   check(

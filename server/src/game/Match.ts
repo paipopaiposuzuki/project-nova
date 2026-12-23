@@ -232,10 +232,50 @@ export class Match {
     this.useHeld.delete(sid);
     this.bots.delete(sid);
     this.records.delete(sid);
+    this.away.delete(sid);
     this.played.delete(sid);
-    if (this.state.host === sid)
-      this.state.host = [...this.state.players.entries()].find(([, o]) => !o.isBot)?.[0] ?? '';
+    if (this.founder === sid) this.founder = '';
+    if (this.state.host === sid) this.passHost();
     if (this.humans().length === 0) this.round.phase = this.state.lobby ? 'lobby' : 'waiting';
+  }
+
+  /* ---------------- 切断と復帰 ---------------- */
+
+  /** 切断していて、Bot が代わりに動かしている人 */
+  private away = new Set<string>();
+  /** 部屋を作った人。切断から戻ったら、開始などの役割も戻す */
+  private founder = '';
+
+  /** 切断した:席(所持金・武器・成績・チーム・位置)はそのままにして、Bot に動かさせる */
+  disconnect(sid: string) {
+    const p = this.state.players.get(sid);
+    if (!p || p.isBot || this.away.has(sid)) return;
+    this.away.add(sid);
+    this.useHeld.set(sid, false);
+    this.bots.set(sid, new BotBrain(sid, this, true));
+    if (this.state.host === sid) {
+      this.founder = sid;
+      this.passHost();
+    }
+    this.syncScores();
+  }
+
+  /** 戻ってきた:Bot をやめて、本人の操作に戻す */
+  reconnect(sid: string) {
+    if (!this.away.delete(sid)) return;
+    this.bots.delete(sid);
+    this.useHeld.set(sid, false);
+    if (this.founder === sid) {
+      this.state.host = sid;
+      this.founder = '';
+    }
+    this.syncScores();
+  }
+
+  /** 部屋を作った人の役割を、つながっている人に渡す。いなければ、残っている人に */
+  private passHost() {
+    const ids = [...this.state.players.entries()].filter(([, o]) => !o.isBot).map(([id]) => id);
+    this.state.host = ids.find((id) => !this.away.has(id)) ?? ids[0] ?? '';
   }
 
   /* ---------------- 待合室(友達と遊ぶ部屋) ---------------- */
@@ -286,9 +326,12 @@ export class Match {
     return true;
   }
 
-  /** 得点表を今の成績に合わせる */
+  /** 人数と得点表を、今の顔ぶれと成績に合わせる */
   private syncScores() {
     const { players, scores } = this.state;
+    const humans = this.humans().length;
+    this.round.humans = humans;
+    this.round.bots = players.size - humans;
     for (const id of [...scores.keys()]) if (!players.has(id)) scores.delete(id);
     for (const [id, p] of players) {
       let row = scores.get(id);
@@ -298,6 +341,7 @@ export class Match {
       row.isBot = p.isBot;
       row.kills = p.kills;
       row.deaths = p.deaths;
+      row.connected = !this.away.has(id);
     }
   }
 
@@ -504,6 +548,8 @@ export class Match {
     r.timeLeft = ROUND_TIME.buy;
     this.botSite = this.rng() < 0.5 ? 'A' : 'B';
     for (const b of this.bots.values()) b.onRoundStart();
+    // 段階と人数が、同じ更新で届くようにする
+    this.syncScores();
   }
 
   private endRound(winner: Side, reason: RoundEndReason) {
@@ -563,10 +609,6 @@ export class Match {
   tick(dt: number) {
     this.time += dt;
     const r = this.round;
-    let humans = 0;
-    for (const p of this.state.players.values()) if (!p.isBot) humans++;
-    r.humans = humans;
-    r.bots = this.state.players.size - humans;
     this.syncScores();
     if (r.phase === 'waiting' || r.phase === 'lobby') return;
     // Bot も人と同じ入力で動かす

@@ -23,6 +23,9 @@ export const ROUND_TIME = {
   matchEnd: 15,
 } as const;
 
+/** 切断した人の席を残しておく秒数。この間は Bot がその人の体を動かす */
+export const SEAT_HOLD = 60;
+
 /** 装置まわりの距離(m) */
 export const DEVICE = {
   /** 解除できる距離 */

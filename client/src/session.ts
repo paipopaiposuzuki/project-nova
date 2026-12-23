@@ -54,6 +54,7 @@ import {
 } from './props.ts';
 import { practiceBought, practiceStep, startPractice, stopPractice, updatePractice } from './practice.ts';
 import { setMessage } from './screens.ts';
+import { saveSeat } from './seat.ts';
 import { serverHttpUrl } from './server.ts';
 import { entryBotLevel } from './settingsPanel.ts';
 import { S, at } from './audio.ts';
@@ -154,6 +155,8 @@ let me: Reconciler<PlayerSimState> | null = null;
 let selfState: ServerPlayer | null = null;
 let input: ReturnType<Room['input']> | null = null;
 let lastRoundNum = -1;
+/** 最後に状態が届いた時刻(ms) */
+let lastPatch = 0;
 /** 届いた足音の数(自動テスト用) */
 const stepCount = { n: 0 };
 const remoteValue: ValueFn = (st, f) => predict!.value(st as ServerPlayer, f);
@@ -186,6 +189,13 @@ function setupSelf(p: ServerPlayer, input: ReturnType<Room['input']>) {
 
 function updateOnline() {
   if (!room || !predict || !input) return;
+  // 試合中は毎秒30回届くので、4秒とだえたら切れたとみなす(無線が切れると、ブラウザはすぐには気づかない)
+  const fighting = world.round && world.round.phase !== 'lobby' && world.round.phase !== 'waiting';
+  if (!world.reconnecting && fighting && performance.now() - lastPatch > 4000) {
+    lastPatch = performance.now();
+    room.connection.close(CloseCode.MAY_TRY_RECONNECT);
+  }
+  if (world.reconnecting) return;
   // 状態は接続後に届くので、毎フレーム読み直す
   const rs = room.state as unknown as {
     round?: RoundView;
@@ -242,7 +252,7 @@ function updateOnline() {
 /** 入り方:部屋を作る(友達と遊ぶ。待合室で集まってから始める)/ URL の部屋に入る / すぐ遊ぶ(Bot と、空いている部屋へ) */
 export type ConnectMode =
   | { create: { size: 2 | 3; botLevel: BotLevel } }
-  | { join: string }
+  | { join: string; /** 席の合鍵(ページを開き直したとき) */ seat?: string | null }
   | { quick: { size: 2 | 3; botLevel: BotLevel } };
 
 /** connect の結果:つながった / 部屋が満員 / つながらない(眠っているなど) */
@@ -269,6 +279,21 @@ async function joinInvited(client: Client, roomId: string, name: string): Promis
   }
 }
 
+/** 自分の席が残っていればそこへ戻り、なければ新しく入る */
+async function returnOrJoin(client: Client, mode: { join: string; seat?: string | null }, name: string) {
+  if (mode.seat) {
+    try {
+      return await client.reconnect(mode.seat);
+    } catch (e) {
+      // サーバーが「席がない」と答えたときだけ、新しく入る。通信の失敗なら、合鍵を持ったままやり直す
+      if (!GONE.has((e as { code?: number }).code ?? 0)) throw e;
+    }
+    mode.seat = null;
+  }
+  return joinInvited(client, mode.join, name);
+}
+const GONE = new Set<number>([ErrorCode.MATCHMAKE_INVALID_ROOM_ID, ErrorCode.MATCHMAKE_EXPIRED]);
+
 /** 失敗したらオフラインのまま */
 export async function connect(name: string, mode: ConnectMode): Promise<ConnectResult> {
   try {
@@ -277,10 +302,26 @@ export async function connect(name: string, mode: ConnectMode): Promise<ConnectR
       'create' in mode
         ? await client.create(ROOM_NAME, { name, ...mode.create, private: true })
         : 'join' in mode
-          ? await joinInvited(client, mode.join, name)
+          ? await returnOrJoin(client, mode, name)
           : await client.joinOrCreate(ROOM_NAME, { name, ...mode.quick });
     stopPractice();
     room = r;
+    // 切れたら SDK が自動でつなぎ直す。席が残っている60秒の間、2秒おきに試す
+    Object.assign(r.reconnection, { minUptime: 0, maxDelay: 2000, maxRetries: 40 });
+    world.reconnecting = false;
+    lastPatch = performance.now();
+    r.onStateChange(() => (lastPatch = performance.now()));
+    r.onDrop(() => (world.reconnecting = true));
+    r.onReconnect(() => {
+      // 状態が届いてから、いない間に Bot が向けた方向に合わせて、操作を戻す
+      r.onStateChange.once(() => {
+        if (selfState) {
+          player.yaw = selfState.yaw;
+          player.pitch = selfState.pitch;
+        }
+        world.reconnecting = false;
+      });
+    });
     lastRoundNum = -1;
     predict = Predict.get(r, { mode: 'lerp', delay: INTERP_DELAY_MS });
     predict.attachAll('players', { fields: ['x', 'y', 'z', 'cr'], mode: 'lerp', snap: 3 });
@@ -337,6 +378,7 @@ export async function connect(name: string, mode: ConnectMode): Promise<ConnectR
       clearGrenades();
       resetTuning();
       world.online = false;
+      world.reconnecting = false;
       world.round = null;
       world.scores = null;
       world.device = null;
@@ -349,6 +391,15 @@ export async function connect(name: string, mode: ConnectMode): Promise<ConnectR
     return (e as { code?: number }).code === ErrorCode.MATCHMAKE_INVALID_ROOM_ID ? 'full' : 'failed';
   }
 }
+
+// ページを閉じる・読み込み直す:60秒以内なら戻れるように、席の合鍵を残す
+addEventListener('pagehide', () => {
+  if (room) saveSeat(room.roomId, room.reconnectionToken);
+});
+// ブラウザが閉じる前の画面をそのまま戻したときは、通信が切れているので読み込み直す
+addEventListener('pageshow', (e) => {
+  if (e.persisted) location.reload();
+});
 
 /** 待合室の表示に使う */
 export function lobbyInfo() {

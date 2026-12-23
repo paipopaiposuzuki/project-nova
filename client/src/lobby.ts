@@ -6,6 +6,7 @@
 import { BOT_LEVEL_NAMES, ROOM_ID_PATTERN } from '@nova/shared';
 import { lock } from './input.ts';
 import { setMessage } from './screens.ts';
+import { takeSeat } from './seat.ts';
 import { server, wakeServer } from './server.ts';
 import {
   balance,
@@ -56,6 +57,7 @@ async function enter(mode: ConnectMode) {
 
 /** サーバーと接続の様子(ホームと練習中に小さく出す)。知らせることがなければ空 */
 export function statusText(): string {
+  if (world.reconnecting) return 'つなぎ直しています';
   if (world.online) return '';
   if (busy) return 'サーバーにつないでいます';
   const goal = pending && ('quick' in pending ? '対戦が始まります' : '待合室に入ります');
@@ -111,12 +113,13 @@ export function initEntry() {
   $('lbBalance').addEventListener('click', balance);
   $('lbStart').addEventListener('click', () => {
     startMatch();
+    startUntil = performance.now() + 3000;
     // 開始を押した操作でそのままマウスを固定する
     lock();
   });
   // 開いたらすぐ、裏でサーバーを起こす。招待 URL で開いたら、起きしだい自動で入る
   const roomId = new URLSearchParams(location.search).get('room');
-  if (roomId && ROOM_ID_PATTERN.test(roomId)) void enter({ join: roomId });
+  if (roomId && ROOM_ID_PATTERN.test(roomId)) void enter({ join: roomId, seat: takeSeat(roomId) });
   else void wakeServer();
 }
 
@@ -134,6 +137,8 @@ function inviteUrl(roomId: string): { url: string; lan: boolean } {
 
 let t = 0;
 let shown = '';
+/** 「開始」を押してから、試合が始まるのを待つ期限(ms) */
+let startUntil = 0;
 
 /** 毎フレーム:待合室の表示 */
 export function updateLobby(dt: number) {
@@ -142,7 +147,8 @@ export function updateLobby(dt: number) {
     shown = '';
     return;
   }
-  if (G.locked) document.exitPointerLock();
+  // 開始を押した人は、始まった知らせが届くまでの間もマウスを固定したままにする
+  if (G.locked && performance.now() > startUntil) document.exitPointerLock();
   t -= dt;
   if (t > 0) return;
   t = 0.2;

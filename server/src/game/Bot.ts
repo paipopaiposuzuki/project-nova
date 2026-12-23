@@ -55,10 +55,18 @@ export class BotBrain {
   private scanPh = Math.random() * 6;
   private hurtBy: string | null = null;
 
+  /** standIn:切断した人の代わり。本人の所持金は使わない(買い物をしない) */
   constructor(
     readonly sid: string,
     private match: Match,
-  ) {}
+    private standIn = false,
+  ) {
+    if (!standIn) return;
+    // 本人が向いていた方向から引き継ぐ
+    this.yaw = this.me.yaw;
+    this.pitch = this.me.pitch;
+    this.bought = true;
+  }
 
   private get me(): PlayerState {
     return this.match.player(this.sid)!;
@@ -75,7 +83,7 @@ export class BotBrain {
     this.path = [];
     this.pathGoal = '';
     this.target = null;
-    this.bought = false;
+    this.bought = this.standIn;
     this.buyAt = 0.5 + this.rnd() * 2;
     this.yaw = this.me.yaw;
     this.pitch = 0;

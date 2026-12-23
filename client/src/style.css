@@ -267,6 +267,9 @@ body.menu #hud {
   font-size: 14px;
   white-space: nowrap;
 }
+#notice.low {
+  top: 92px;
+}
 #phT {
   font-size: 30px;
 }

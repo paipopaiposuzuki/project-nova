@@ -5,6 +5,7 @@ import {
   PATCH_RATE,
   PLAYER,
   ROOM_ID_PATTERN,
+  SEAT_HOLD,
   SHOP_ITEMS,
   SIM_RATE,
   type BuyMsg,
@@ -165,6 +166,29 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     client.view = new StateView();
     this.shown.set(client.sessionId, new Set());
     this.updateView(client);
+    this.greet(client);
+  }
+
+  /** 席を残しておく秒数(テストで短くする) */
+  static seatHold: number = SEAT_HOLD;
+
+  /** 通信が切れた・ページを閉じた(自分で「部屋を出る」を選んだときは、ここを通らず onLeave になる) */
+  override onDrop(client: Client) {
+    this.match.disconnect(client.sessionId);
+    this.credit.set(client.sessionId, 0);
+    // 時間内に戻らなければ onLeave が呼ばれる
+    this.allowReconnection(client, MatchRoom.seatHold).catch(() => {});
+  }
+
+  override onReconnect(client: Client) {
+    this.match.reconnect(client.sessionId);
+    // いない間に見えなくなった相手を送らないよう、先に見える範囲を合わせ直す
+    this.updateView(client);
+    this.greet(client);
+  }
+
+  /** 入った人・戻った人(ページを開き直した場合もある)に、最初に要る情報を送る */
+  private greet(client: Client) {
     client.send('hello', {
       lan: lanAddresses(),
       url: process.env.NOVA_PUBLIC_URL ?? '',
@@ -172,6 +196,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     client.send('tuning', { t: currentTuning() });
   }
 
+  /** 部屋を出た(自分で出た、または60秒戻らなかった) */
   override onLeave(client: Client) {
     this.match.removePlayer(client.sessionId);
     this.credit.delete(client.sessionId);

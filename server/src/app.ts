@@ -18,7 +18,8 @@ const CLIENT_DIST = resolve(dirname(fileURLToPath(import.meta.url)), '../../clie
 export function createServer(opts: { serveClient?: boolean } = {}) {
   const serveClient = opts.serveClient ?? (process.env.NODE_ENV === 'production' && existsSync(CLIENT_DIST));
   return defineServer({
-    transport: new WebSocketTransport(),
+    // 返事のない相手を3〜4.5秒で切断とみなす(既定は6〜9秒)。早く気づいて Bot に代わるため。戻れるので、短くてよい
+    transport: new WebSocketTransport({ pingInterval: 1500, pingMaxRetries: 2 }),
     greet: false,
     rooms: {
       // 1チームの人数(size)と Bot の強さ(botLevel)が違う部屋は分ける

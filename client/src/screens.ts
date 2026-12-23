@@ -51,4 +51,6 @@ export function updateScreens(busy: boolean, status: string) {
   $('homeMsg').textContent = text;
   // 練習中は、画面の上に小さく出す
   $('notice').textContent = G.locked ? text : '';
+  // 対戦中は、得点と残り時間の下に出す
+  $('notice').classList.toggle('low', world.online);
 }
