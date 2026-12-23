@@ -107,21 +107,6 @@ describe('待合室(友達と遊ぶ部屋)', () => {
     expect(state.players.size).toBe(6);
     expect([...state.players.values()].filter((p) => p.group === 0 && !p.isBot)).toHaveLength(2);
   });
-  it('試合が終わると待合室に戻り、Bot は外れる', () => {
-    const { state, m } = setup({ lobby: true });
-    m.botsDisabled = false;
-    m.startFromLobby('a');
-    state.round.score0 = 4;
-    // 次のラウンドを攻撃側(グループ0)が全滅で取って試合終了にする
-    state.round.timeLeft = 0;
-    m.tick(MOVE_DT);
-    for (const p of state.players.values()) if (p.group === 1) p.alive = false;
-    m.tick(MOVE_DT);
-    expect(state.round.phase).toBe('matchEnd');
-    for (let i = 0; i < 10.5 / MOVE_DT; i++) m.tick(MOVE_DT);
-    expect(state.round.phase).toBe('lobby');
-    expect([...state.players.values()].some((p) => p.isBot)).toBe(false);
-  });
   it('部屋を作った人が抜けると、残った人が引き継ぐ', () => {
     const { state, m } = setup({ lobby: true });
     m.removePlayer('a');

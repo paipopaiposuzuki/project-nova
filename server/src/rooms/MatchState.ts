@@ -124,6 +124,23 @@ export class GrenadeState extends Schema {
   @type('float32') left = 0;
 }
 
+/**
+ * 得点表の1行。全員に届くので、見えない敵の手がかりになるもの(位置・体力・所持金・生死)は入れない。
+ * 倒した数と倒された数は、撃破ログ(全員に届く)からわかる範囲。
+ */
+export class ScoreState extends Schema {
+  @type('string') name = '';
+  /** 固定のチーム(0 / 1) */
+  @type('uint8') group = 0;
+  @type('boolean') isBot = false;
+  @type('uint16') kills = 0;
+  @type('uint16') deaths = 0;
+  /** つながっているか(切れている間は false) */
+  @type('boolean') connected = true;
+  /** 試合のあと「もう1回」を選んだ */
+  @type('boolean') again = false;
+}
+
 export class MatchState extends Schema {
   /** 部屋を作った人(待合室で開始を押せる) */
   @type('string') host = '';
@@ -137,6 +154,8 @@ export class MatchState extends Schema {
    * (壁の向こうの敵は送らない。MatchRoom.updateViews)
    */
   @view() @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
+  /** 得点表(players と違い、全員の分がいつも届く) */
+  @type({ map: ScoreState }) scores = new MapSchema<ScoreState>();
   @type(RoundState) round = new RoundState();
   @type(DeviceState) device = new DeviceState();
   @type({ map: DropState }) drops = new MapSchema<DropState>();

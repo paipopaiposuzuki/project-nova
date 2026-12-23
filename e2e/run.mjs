@@ -447,7 +447,7 @@ try {
   }
   const rEnd = await round(a);
   await a.waitForTimeout(500);
-  const matchText = await a.textContent('#rendT');
+  const matchText = await a.textContent('#boardT');
   check(
     '8a. 試合を最後まで進められ、どちらかが5ラウンド取って試合終了',
     rEnd.phase === 'matchEnd' && Math.max(rEnd.s0, rEnd.s1) === 5,
@@ -597,6 +597,79 @@ try {
     .catch(() => {});
   const specText = await guest.textContent('#spec');
   check('9c. 倒されると生きている味方を観戦する', specText.includes('ホスト'), `「${specText}」`);
+
+  // 10. 得点表・もう1回・チーム替え・おまかせ
+  const board = (p) =>
+    p.evaluate(() => {
+      const st = window.__nova.debug.room.state.scores;
+      return {
+        shown: [...document.querySelectorAll('#boardRows tbody tr')]
+          .map((tr) => [...tr.children].map((c) => c.textContent).join('/'))
+          .sort(),
+        state: [...st.values()].map((s) => `${s.name}/${s.kills}/${s.deaths}`).sort(),
+      };
+    });
+  await enterGame(host);
+  await host.keyboard.down('Tab');
+  await host.waitForSelector('#board:not([hidden])');
+  const tab = await board(host);
+  await host.keyboard.up('Tab');
+  await host.waitForTimeout(300);
+  check(
+    '10a. Tab を押している間だけ得点表が出て、サーバーの記録と一致する',
+    tab.shown.length === 4 && tab.shown.join() === tab.state.join() && (await host.isHidden('#board')),
+    tab.shown.join('、'),
+  );
+  const toEnd = async () => {
+    for (let i = 0; i < 60 && (await round(host)).phase !== 'matchEnd'; i++) {
+      await send(host, 'debug:skip');
+      await host.waitForTimeout(400);
+    }
+    for (const p of [host, guest]) await p.waitForSelector('#again:visible', { timeout: 8000 });
+  };
+  await toEnd();
+  const groupsBefore = await host.evaluate(() =>
+    [...window.__nova.debug.room.state.scores.values()].map((s) => s.group).join(),
+  );
+  await host.click('#again');
+  await guest.waitForTimeout(500);
+  const still = (await round(host)).phase;
+  const t0 = Date.now();
+  await guest.click('#again');
+  await host.waitForFunction(() => window.__nova.debug.room.state.round.phase === 'buy', null, {
+    timeout: 5000,
+  });
+  const ms = Date.now() - t0;
+  const next = await round(host);
+  const groupsAfter = await host.evaluate(() =>
+    [...window.__nova.debug.room.state.scores.values()].map((s) => s.group).join(),
+  );
+  check(
+    '10b. 全員が「もう1回」を選ぶと、3秒以内に同じチームで次の試合が始まる',
+    still === 'matchEnd' && ms < 3000 && next.num === 1 && groupsBefore === groupsAfter,
+    `${ms}ms`,
+  );
+  await toEnd();
+  await guest.click('#teams');
+  for (const p of [host, guest]) await p.waitForSelector('#lobby:not([hidden])', { timeout: 5000 });
+  check('10c. 1人が「チーム替え」を選ぶと、全員が待合室へ戻る', true);
+  const canBalance = [await host.isVisible('#lbBalance'), await guest.isVisible('#lbBalance')];
+  // 2人は前の試合から同じチームにいる。おまかせで分ける
+  await host.waitForFunction(() => document.querySelectorAll('#tm0 li:not(.bot)').length === 2);
+  await host.click('#lbBalance');
+  await guest
+    .waitForFunction(() => document.querySelectorAll('#tm0 li:not(.bot)').length === 1, null, {
+      timeout: 5000,
+    })
+    .catch(() => {});
+  const split = await guest.evaluate(() =>
+    [0, 1].map((g) => document.querySelectorAll(`#tm${g} li:not(.bot)`).length),
+  );
+  check(
+    '10d. 「おまかせで分ける」は部屋を作った人にだけ出て、押すと人が均等に分かれる',
+    canBalance[0] && !canBalance[1] && split.join() === '1,1',
+    `${split.join(' 対 ')}`,
+  );
   await host.close();
   await guest.close();
 

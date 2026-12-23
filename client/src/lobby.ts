@@ -8,6 +8,7 @@ import { lock } from './input.ts';
 import { setMessage } from './screens.ts';
 import { server, wakeServer } from './server.ts';
 import {
+  balance,
   chooseSize,
   chooseTeam,
   connect,
@@ -88,7 +89,7 @@ export function initEntry() {
     () => void enter({ create: { size: 3, botLevel: entryBotLevel() } }),
   );
   $('quick').addEventListener('click', () => void enter({ quick: { size: 3, botLevel: entryBotLevel() } }));
-  for (const id of ['leave', 'lbLeave']) $(id).addEventListener('click', leaveRoom);
+  for (const id of ['leave', 'lbLeave', 'endLeave']) $(id).addEventListener('click', leaveRoom);
   $('invCopy').addEventListener('click', async () => {
     const u = $<HTMLInputElement>('invUrl');
     try {
@@ -107,6 +108,7 @@ export function initEntry() {
       .addEventListener('click', () => chooseTeam(g));
   for (const b of $('lbSize').querySelectorAll('button'))
     b.addEventListener('click', () => chooseSize(b.dataset.n === '2' ? 2 : 3));
+  $('lbBalance').addEventListener('click', balance);
   $('lbStart').addEventListener('click', () => {
     startMatch();
     // 開始を押した操作でそのままマウスを固定する
@@ -176,6 +178,8 @@ export function updateLobby(dt: number) {
     b.setAttribute('aria-pressed', String(n === info.teamSize));
     b.disabled = !host || humans > n * 2;
   }
+  // 1人だけのときは分ける相手がいない
+  $('lbBalance').hidden = !host || humans < 2;
   $('lbStart').hidden = !host;
   $('lbWait').hidden = host;
 }

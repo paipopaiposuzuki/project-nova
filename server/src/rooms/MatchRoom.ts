@@ -119,6 +119,9 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     this.onMessage('botLevel', (client: Client, msg: { level: string }) =>
       this.match.chooseBotLevel(client.sessionId, msg?.level),
     );
+    this.onMessage('balance', (client: Client) => this.match.autoTeams(client.sessionId));
+    this.onMessage('again', (client: Client) => this.match.voteAgain(client.sessionId));
+    this.onMessage('teams', (client: Client) => this.match.voteTeams(client.sessionId));
     this.onMessage('start', (client: Client) => this.match.startFromLobby(client.sessionId));
     this.setFixedTimestep((ctx) => this.tick(ctx.dt), SIM_RATE);
     this.onMessage('buy', (client: Client, msg: BuyMsg) => {

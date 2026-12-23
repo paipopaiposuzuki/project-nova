@@ -14,6 +14,8 @@ import {
   type WeaponId,
 } from '@nova/shared';
 
+import type { ScoreRow } from './board.ts';
+
 /** 視点(マウスで直接動かす。入力として送る) */
 export const player = { yaw: 0, pitch: 0 };
 
@@ -91,6 +93,10 @@ export const world = {
   /** 部屋の Bot の強さ */
   botLevel: DEFAULT_BOT_LEVEL as BotLevel,
   round: null as RoundView | null,
+  /** 得点表(全員の分が届く) */
+  scores: null as { forEach(fn: (row: ScoreRow, id: string) => void): void } | null,
+  /** 友達の部屋か(すぐ対戦の部屋では、チーム替えを出さない) */
+  lobby: false,
   device: null as DeviceView | null,
   drops: new Map<string, DropView>(),
 };

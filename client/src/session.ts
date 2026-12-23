@@ -187,9 +187,17 @@ function setupSelf(p: ServerPlayer, input: ReturnType<Room['input']>) {
 function updateOnline() {
   if (!room || !predict || !input) return;
   // 状態は接続後に届くので、毎フレーム読み直す
-  const rs = room.state as unknown as { round?: RoundView; device?: DeviceView; botLevel?: string };
+  const rs = room.state as unknown as {
+    round?: RoundView;
+    device?: DeviceView;
+    botLevel?: string;
+    lobby?: boolean;
+    scores?: typeof world.scores;
+  };
   world.botLevel = toBotLevel(rs.botLevel);
   world.round = rs.round ?? null;
+  world.scores = rs.scores ?? null;
+  world.lobby = !!rs.lobby;
   world.device = rs.device ?? null;
   const num = world.round?.num ?? 0;
   if (num !== lastRoundNum) {
@@ -330,6 +338,7 @@ export async function connect(name: string, mode: ConnectMode): Promise<ConnectR
       resetTuning();
       world.online = false;
       world.round = null;
+      world.scores = null;
       world.device = null;
       world.drops.clear();
       startPractice();
@@ -371,6 +380,12 @@ export const rename = (name: string) => room?.send('name', { name });
 /** 自分から部屋を出る */
 export const leaveRoom = () => void room?.leave();
 export const chooseBotLevel = (level: BotLevel) => room?.send('botLevel', { level });
+/** おまかせで分ける(待合室で、部屋を作った人だけ) */
+export const balance = () => room?.send('balance');
+/** 試合のあと:もう1回 / チーム替え */
+export const voteAgain = () => room?.send('again');
+export const voteTeams = () => room?.send('teams');
+export const myId = () => room?.sessionId ?? '';
 export const startMatch = () => room?.send('start');
 
 /** 毎フレーム:自分を進め、他プレイヤーを補間する */

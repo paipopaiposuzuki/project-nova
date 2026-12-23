@@ -10,6 +10,7 @@ import { cam, renderFrame } from './render.ts';
 import { debug, updateSession } from './session.ts';
 import { initEntry, isBusy, statusText, updateLobby } from './lobby.ts';
 import { aliveAllies, hideRemote, remoteEye } from './others.ts';
+import { initBoard, updateBoard } from './board.ts';
 import { startPractice, updateGuide } from './practice.ts';
 import { updateScreens } from './screens.ts';
 import { initSettings, refreshSettings } from './settingsPanel.ts';
@@ -69,6 +70,7 @@ function frame(now: number) {
   updateLobby(dt);
   updateScreens(isBusy(), statusText());
   refreshSettings();
+  updateBoard();
   updateScreenFx(dt);
   updateWorld(dt, G.time);
   updateFx(dt);
@@ -131,6 +133,7 @@ function boot() {
   initRules();
   startPractice();
   initEntry();
+  initBoard();
   buildVM();
   requestAnimationFrame(frame);
 }

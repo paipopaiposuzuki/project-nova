@@ -71,7 +71,7 @@
 | round.buy / round.combat                             | 20 / 90           | 購入 / 戦闘の秒数                                            |
 | round.detonate                                       | 40                | 設置から爆発までの秒数                                       |
 | round.plant / round.defuse                           | 4 / 7             | 設置 / 解除にかかる秒数                                      |
-| round.roundEnd / round.matchEnd                      | 5 / 10            | ラウンド / 試合の結果を見せる秒数                            |
+| round.roundEnd / round.matchEnd                      | 5 / 15            | ラウンド / 試合の結果を見せる秒数                            |
 | economy.startMoney                                   | 800               | 前半・後半の開始資金                                         |
 | economy.winReward                                    | 3000              | ラウンド勝利の報酬                                           |
 | economy.lossReward / lossStreakBonus / lossRewardMax | 1900 / 500 / 2900 | 敗北の報酬、連敗ごとの追加、上限                             |

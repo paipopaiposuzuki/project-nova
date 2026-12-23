@@ -207,6 +207,10 @@ try {
     `文字 ${combat.ids.join(',')}、図 ${shapes.join(',')}`,
   );
 
+  await page.keyboard.down('Tab');
+  await shoot('得点表', '#boardRows', '#board, #hud');
+  await page.keyboard.up('Tab');
+
   // 設置(途中で倒されないよう、体力を戻し続ける)
   const heal = setInterval(() => void send('debug:heal').catch(() => {}), 150);
   await teleport(page, -20.5, -11.5);
@@ -242,7 +246,7 @@ try {
   await skipTo('end');
   await shoot('ラウンドの結果', '#rend');
   await skipTo('matchEnd');
-  await shoot('試合の結果', '#rend');
+  await shoot('試合の結果', '#again', '#board, #top, #endLeave, #hud');
   check('ページのエラーなし', errors.length === 0, errors.join(' / '));
 } catch (e) {
   console.error(e);

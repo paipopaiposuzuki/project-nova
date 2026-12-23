@@ -12,20 +12,21 @@
   - `src/movement.ts` 移動(固定刻み `MOVE_DT`)/ `src/combat.ts` ぶれ・反動・弾の向き・ダメージ
   - `src/collision.ts` 箱の重なりとレイキャスト / `src/hitbox.ts` 体の当たり形状
   - `src/playersim.ts` 1刻みの計算(移動+武器、`stepPlayer`)と入力の形 / `src/shots.ts` 弾の当たり先 / `src/rng.ts` 種つき乱数 / `src/range.ts` 武器の得意な距離(近・中・遠)を数値から計算
-  - `src/match.ts` 攻守・勝敗・経済・アーマー・`stepOptionsFor`(購入フェーズの範囲など)/ `src/nav.ts` Bot の通過点と経路
+  - `src/match.ts` 攻守・勝敗・経済・アーマー・`stepOptionsFor`(購入フェーズの範囲など)/ `src/balance.ts` 実力でのチーム分け/ `src/nav.ts` Bot の通過点と経路
   - `src/grenade.ts` 投げ物の動き・フラッシュの盲目・スモークの視線判定。ナイフと投げ物の数値は `config/weapons.ts` の `KNIFE` / `GRENADES`
   - 枠の番号:1 メイン、2 サブ、3 ナイフ、4 スモーク、5 フラッシュ。入力の `slot` は 9 が「直前の武器(Q)」
 - `server/` — Colyseus 0.18(`@colyseus/core` + `@colyseus/ws-transport`)。`tsx` で TS を直接実行
   - `src/app.ts` サーバー定義(テストでも使う)。本番(`NODE_ENV=production` で client/dist がある)は画面も配り、`/health` と `/tuning`(今の数値の上書き)に応える / `src/rooms/` ルームと状態(`@colyseus/schema` 5 のデコレーター)
   - `src/tuning.ts` tuning.json の読み直し(試合の始め)。適用は shared の `applyTuning`(`shared/src/tuning.ts`)
   - `players` は `@view()`。`MatchRoom.updateView` が `Match.visibleTo` で見えている人だけを各クライアントの StateView に入れる。クライアントの `room.state.players` に見えない敵はいない(テストで相手の状態を読むときは注意。人数は `round.humans` / `round.bots`)
+  - `scores`(得点表)は全員に届く。見えない敵の手がかりになるもの(位置・体力・所持金・生死)を入れない
   - `src/game/Match.ts` 試合の進行(待合室・ラウンド・経済・装置・武器の落とす/拾う・射撃とナイフの判定・投げ物)。Colyseus から切り離してあり、テストは直接 `tick()` を回す / `src/game/Bot.ts` Bot
   - `PlayerState` のフィールド名は shared の `PlayerSimState` と同じにしてある(サーバーは直接 `stepPlayer` に渡し、クライアントは同じ名前で照合する)
   - 環境変数:`COLYSEUS_LATENCY`(往復ms の遅延を模擬)、`NOVA_DEBUG=1`(テスト用の命令を許可:`debug:teleport` / `heal` / `skip`(段階を進める)/ `restart` / `nobots` / `money` / `kill`)、`NOVA_DEBUG_REWIND=1`(巻き戻し量をログに出す)、`NOVA_PUBLIC_URL`(招待 URL に使う静的サイトの住所)
 - `client/` — Vite + TypeScript + Three.js r160、`@colyseus/sdk` 0.18。試作を分割したもの
   - `render.ts` 描画の土台 / `textures.ts` / `world.ts` 空・街・マップの見た目 / `viewmodel.ts` 手元の武器と腕(ナイフと投げ物のモデルは試作にないので新しく作った)
   - `audio.ts` の `at(pos, range, fn)` で、fn の中の音を位置つき(左右・距離)で鳴らす
-  - `drones.ts` ドローンの体(他プレイヤーに流用)/ `others.ts` 他プレイヤーの表示(敵は黄と輪郭、味方はシアン) / `props.ts` 床の武器・装置・爆発・投げ物・スモーク / `lobby.ts` ホームと待合室の操作 / `screens.ts` どの画面を出すか(毎フレーム状態から決める)/ `settingsPanel.ts` 設定 / `practice.ts` 練習場の的・装置・案内(計算は画面に触らない `practiceSim.ts`) / `fx.ts` 効果 / `audio.ts` 音 / `hud.ts` 画面表示(ラウンド表示を含む)/ `buy.ts` 購入画面
+  - `drones.ts` ドローンの体(他プレイヤーに流用)/ `others.ts` 他プレイヤーの表示(敵は黄と輪郭、味方はシアン) / `props.ts` 床の武器・装置・爆発・投げ物・スモーク / `lobby.ts` ホームと待合室の操作 / `screens.ts` どの画面を出すか(毎フレーム状態から決める)/ `settingsPanel.ts` 設定 / `practice.ts` 練習場の的・装置・案内(計算は画面に触らない `practiceSim.ts`) / `fx.ts` 効果 / `audio.ts` 音 / `hud.ts` 画面表示(ラウンド表示を含む)/ `buy.ts` 購入画面 / `board.ts` 得点表と試合のあとの画面
   - `rules.ts` ルール画面(H キー)/ `rulebook.ts` その中身。数値は shared の定数から作り、手で書かない(`client/test/` でテスト)
   - `state.ts` 状態 / `input.ts` 入力 / `server.ts` サーバーの住所と、起きているかの確認 / `session.ts` 接続・予測・入力の送信(オフライン時は手元で計算)/ `weapon.ts` 射撃と動きの演出 / `main.ts` 起動と毎フレーム
   - 開発中(`npm run dev`)は `window.__nova` から状態を読める。`?render=0` で描画を止められる(自動テスト用)

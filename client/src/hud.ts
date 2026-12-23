@@ -440,19 +440,12 @@ export function roundHud() {
     setR('phL', planted && r.phase === 'combat' ? '装置' : (PHASE[r.phase] ?? ''));
     setR('phT', mmss(planted && r.phase === 'combat' ? d!.timeLeft : r.timeLeft));
     R.rnd!.classList.toggle('planted', planted && r.phase === 'combat');
-    // ラウンドと試合の結果
-    const showEnd = r.phase === 'end' || r.phase === 'matchEnd';
-    R.rend!.hidden = !showEnd;
-    if (showEnd) {
-      if (r.phase === 'matchEnd') {
-        const won = r.matchWinner === world.group;
-        setR('rendT', won ? '試合に勝利' : '試合に敗北');
-        setR('rendS', `次の試合まで ${Math.ceil(r.timeLeft)}秒`);
-      } else {
-        const won = r.winner === self.team;
-        setR('rendT', won ? 'ラウンド勝利' : 'ラウンド敗北');
-        setR('rendS', (REASON[r.reason] ?? ['', ''])[won ? 0 : 1]);
-      }
+    // ラウンドの結果(試合の結果は board.ts)
+    R.rend!.hidden = r.phase !== 'end';
+    if (r.phase === 'end') {
+      const won = r.winner === self.team;
+      setR('rendT', won ? 'ラウンド勝利' : 'ラウンド敗北');
+      setR('rendS', (REASON[r.reason] ?? ['', ''])[won ? 0 : 1]);
     }
   } else R.rend!.hidden = true;
   // 設置・解除の進み具合

@@ -101,6 +101,8 @@
       </div>
     </main>
 
+    <div class="corner" id="endLeave" hidden><button class="txt">部屋を出る</button></div>
+
     <div id="lobby" hidden>
       <div class="lb">
         <label class="inv">
@@ -121,6 +123,7 @@
             <button class="txt">こちらに入る</button>
           </section>
         </div>
+        <button class="txt" id="lbBalance">おまかせで分ける</button>
         <button class="txt" id="lbStart">開始</button>
         <p id="lbWait">部屋を作った人の開始を待っています</p>
         <div class="lbOpt">
@@ -155,6 +158,15 @@
             <div class="cards" id="cards4"></div>
           </section>
         </div>
+      </div>
+    </div>
+    <div id="board" hidden>
+      <h2 id="boardT"></h2>
+      <div id="boardRows"></div>
+      <p id="boardMsg" role="status"></p>
+      <div id="boardAct" hidden>
+        <button class="txt" id="again">もう1回</button>
+        <button class="txt" id="teams">チーム替え</button>
       </div>
     </div>
     <div id="settings" role="dialog" aria-modal="true" aria-labelledby="setT" hidden>

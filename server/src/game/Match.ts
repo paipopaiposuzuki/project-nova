@@ -13,6 +13,7 @@ import {
   raycastBoxes,
   segmentThroughSmoke,
   PLAYER,
+  RATING_MATCHES,
   ROUND_TIME,
   SHOP,
   UTILITY,
@@ -29,6 +30,7 @@ import {
   addMoney,
   applyDamage,
   armorAfterBuy,
+  balanceTeams,
   createMoveState,
   damageFor,
   equipWeapon,
@@ -37,6 +39,7 @@ import {
   isHalfStart,
   matchWinner,
   priceOf,
+  rating,
   roundReward,
   roundWinner,
   sideOf,
@@ -58,6 +61,7 @@ import {
   type Swing,
   type Throw,
   type KillMsg,
+  type MatchRecord,
   type PlayerCommand,
   type RoundEndReason,
   type Shot,
@@ -69,7 +73,7 @@ import {
   type Vec3,
   type WeaponId,
 } from '@nova/shared';
-import { DropState, GrenadeState, PlayerState, type MatchState } from '../rooms/MatchState.ts';
+import { DropState, GrenadeState, PlayerState, ScoreState, type MatchState } from '../rooms/MatchState.ts';
 import { BotBrain } from './Bot.ts';
 
 export interface MatchHooks {
@@ -216,7 +220,7 @@ export class Match {
     else {
       // 購入フェーズ中なら、同じチームの Bot と入れ替わってすぐ参加
       this.removeOneBot(p.group as Group);
-      this.spawn(p, this.teamIndex(sid));
+      this.spawn(sid, p, this.teamIndex(sid));
     }
     return p;
   }
@@ -227,6 +231,8 @@ export class Match {
     this.state.players.delete(sid);
     this.useHeld.delete(sid);
     this.bots.delete(sid);
+    this.records.delete(sid);
+    this.played.delete(sid);
     if (this.state.host === sid)
       this.state.host = [...this.state.players.entries()].find(([, o]) => !o.isBot)?.[0] ?? '';
     if (this.humans().length === 0) this.round.phase = this.state.lobby ? 'lobby' : 'waiting';
@@ -242,6 +248,57 @@ export class Match {
     p.group = group;
     p.team = sideOf(group, 1);
     return true;
+  }
+
+  /** この部屋での成績(人だけ。部屋が閉じると消える) */
+  private records = new Map<string, MatchRecord[]>();
+  /** この試合で参加したラウンド数 */
+  private played = new Map<string, number>();
+
+  /** 実力(直近3試合)が近くなるように、人をチームに分ける(待合室の間、部屋を作った人だけ) */
+  autoTeams(sid: string): boolean {
+    if (this.round.phase !== 'lobby' || sid !== this.state.host) return false;
+    const list = [...this.state.players.entries()].filter(([, p]) => !p.isBot);
+    const groups = balanceTeams(
+      list.map(([id]) => rating(this.records.get(id) ?? [])),
+      this.teamSize,
+      this.rng,
+    );
+    list.forEach(([, p], i) => {
+      p.group = groups[i]!;
+      p.team = sideOf(p.group as Group, 1);
+    });
+    return true;
+  }
+
+  /** 試合のあと「もう1回」。人の全員が選ぶと、すぐ次の試合が始まる */
+  voteAgain(sid: string): boolean {
+    const row = this.state.scores.get(sid);
+    if (!row || row.isBot || this.round.phase !== 'matchEnd') return false;
+    row.again = true;
+    return true;
+  }
+
+  /** 試合のあと「チーム替え」(友達の部屋だけ)。1人が選べば、全員が待合室へ戻る */
+  voteTeams(sid: string): boolean {
+    if (!this.state.lobby || this.round.phase !== 'matchEnd' || !this.state.players.has(sid)) return false;
+    this.backToLobby();
+    return true;
+  }
+
+  /** 得点表を今の成績に合わせる */
+  private syncScores() {
+    const { players, scores } = this.state;
+    for (const id of [...scores.keys()]) if (!players.has(id)) scores.delete(id);
+    for (const [id, p] of players) {
+      let row = scores.get(id);
+      if (!row) scores.set(id, (row = new ScoreState()));
+      row.name = p.name;
+      row.group = p.group;
+      row.isBot = p.isBot;
+      row.kills = p.kills;
+      row.deaths = p.deaths;
+    }
   }
 
   /** 名前を変える(待合室の間だけ) */
@@ -289,7 +346,7 @@ export class Match {
     return true;
   }
 
-  /** 試合が終わったら待合室へ戻る(Bot は外す) */
+  /** 待合室へ戻る(Bot は外す) */
   private backToLobby() {
     for (const [sid, p] of [...this.state.players.entries()])
       if (p.isBot) {
@@ -362,6 +419,8 @@ export class Match {
     r.score1 = 0;
     r.matchWinner = -1;
     this.lossStreak = [0, 0];
+    this.played.clear();
+    for (const row of this.state.scores.values()) row.again = false;
     for (const p of this.state.players.values()) {
       p.money = ECONOMY.startMoney;
       p.kills = 0;
@@ -381,8 +440,9 @@ export class Match {
     return i;
   }
 
-  private spawn(p: PlayerState, index: number) {
+  private spawn(sid: string, p: PlayerState, index: number) {
     const sp = SPAWNS[p.team];
+    this.played.set(sid, (this.played.get(sid) ?? 0) + 1);
     Object.assign(p, createMoveState(sp.x + (index - (this.teamSize - 1) / 2) * 2.5, 0, sp.z));
     p.yaw = p.team === 'attack' ? 0 : Math.PI;
     p.pitch = 0;
@@ -424,7 +484,7 @@ export class Match {
       }
       p.hasDevice = false;
       p.blind = 0;
-      this.spawn(p, idx[g]++);
+      this.spawn(sid, p, idx[g]++);
       this.useHeld.set(sid, false);
     }
     // 装置は攻撃側の誰か1人に
@@ -468,6 +528,13 @@ export class Match {
       r.matchWinner = mw;
       r.phase = 'matchEnd';
       r.timeLeft = ROUND_TIME.matchEnd;
+      for (const row of this.state.scores.values()) row.again = false;
+      for (const [sid, p] of this.state.players) {
+        const rounds = this.played.get(sid) ?? 0;
+        if (p.isBot || !rounds) continue;
+        const list = this.records.get(sid) ?? [];
+        this.records.set(sid, [...list, { kills: p.kills, deaths: p.deaths, rounds }].slice(-RATING_MATCHES));
+      }
     }
   }
 
@@ -500,6 +567,7 @@ export class Match {
     for (const p of this.state.players.values()) if (!p.isBot) humans++;
     r.humans = humans;
     r.bots = this.state.players.size - humans;
+    this.syncScores();
     if (r.phase === 'waiting' || r.phase === 'lobby') return;
     // Bot も人と同じ入力で動かす
     for (const [sid, brain] of this.bots) {
@@ -522,16 +590,19 @@ export class Match {
         if (r.timeLeft <= 0) this.startRound(r.num + 1);
         break;
       case 'matchEnd':
-        if (r.timeLeft <= 0) {
-          if (this.state.lobby) this.backToLobby();
-          else this.startMatch();
-        }
+        if (r.timeLeft <= 0 || this.allAgain()) this.startMatch();
         break;
     }
     this.autoPickups();
     this.tickGrenades(dt);
     this.tickFootsteps(dt);
     for (const p of this.state.players.values()) if (p.blind > 0) p.blind = Math.max(0, p.blind - dt);
+  }
+
+  /** 残っている人の全員が「もう1回」を選んだか */
+  private allAgain(): boolean {
+    const rows = [...this.state.scores.values()].filter((s) => !s.isBot && s.connected);
+    return rows.length > 0 && rows.every((s) => s.again);
   }
 
   private tickCombat(dt: number) {

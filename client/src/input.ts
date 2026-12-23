@@ -111,6 +111,7 @@ export function initInput() {
         'KeyG',
         'KeyE',
         'KeyX',
+        'Tab',
       ].includes(e.code)
     )
       e.preventDefault();

@@ -25,15 +25,21 @@ export function focusBack() {
 }
 
 let entered = false;
+let wasEnded = false;
 export function updateScreens(busy: boolean, status: string) {
   const inLobby = world.round?.phase === 'lobby';
   if (!world.online || inLobby) entered = false;
   else if (G.locked) entered = true;
   const overlay = G.rulesOpen || G.settingsOpen;
+  // 試合の結果が出ている間は、もう1回・チーム替えを選べるようにマウスを放す
+  const ended = world.round?.phase === 'matchEnd';
+  if (ended && !wasEnded && G.locked) document.exitPointerLock();
+  wasEnded = ended;
   const menu = !G.locked && !G.buyOpen;
   document.body.classList.toggle('menu', menu);
   $('top').hidden = !menu || overlay;
-  $('home').hidden = !menu || inLobby || overlay;
+  $('home').hidden = !menu || inLobby || overlay || ended;
+  $('endLeave').hidden = !menu || !ended || overlay;
   $('lobby').hidden = !inLobby;
   // ルールや設定を開いている間は、後ろの画面を操作できないようにする
   $('lobby').inert = overlay;

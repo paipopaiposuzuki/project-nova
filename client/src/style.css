@@ -20,6 +20,10 @@
   box-sizing: border-box;
   min-width: 0;
 }
+/* 隠したものは、ほかの指定より優先して必ず消す */
+[hidden] {
+  display: none !important;
+}
 html,
 body {
   height: 100%;
@@ -523,6 +527,12 @@ body.menu #hud > :not(#rnd) {
   display: flex;
   gap: 32px;
 }
+#endLeave {
+  z-index: 5;
+}
+#endLeave[hidden] {
+  display: none;
+}
 .corner button.txt {
   font-size: 18px;
 }
@@ -609,6 +619,95 @@ input[type='range'] {
 }
 .teams li.bot {
   color: var(--dim);
+}
+/* ---------- 得点表と試合の結果 ---------- */
+#board {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 80px 28px;
+  background: rgba(4, 6, 13, 0.72);
+  pointer-events: none;
+}
+#board[hidden],
+#boardAct[hidden],
+#boardT:empty {
+  display: none;
+}
+#board.result {
+  background: rgba(4, 6, 13, 0.86);
+  pointer-events: auto;
+}
+#boardT {
+  margin: 0;
+  font-size: 32px;
+}
+#boardRows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 360px));
+  gap: 56px;
+}
+#boardRows table {
+  width: 100%;
+  border-collapse: collapse;
+  align-self: start;
+}
+#boardRows th,
+#boardRows td {
+  padding: 6px 0;
+  font-size: 17px;
+}
+#boardRows tr > :first-child {
+  width: 100%;
+  text-align: left;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+#boardRows tr > :not(:first-child) {
+  padding-left: 24px;
+  text-align: right;
+  white-space: nowrap;
+}
+#boardRows thead th {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--dim);
+}
+#boardRows .al thead th:first-child {
+  color: var(--cy);
+}
+#boardRows .en thead th:first-child {
+  color: var(--en);
+}
+#boardRows .me > * {
+  font-weight: 600 !important;
+}
+#boardRows small {
+  color: var(--dim);
+}
+#boardMsg {
+  margin: 0;
+  color: var(--dim);
+  min-height: 1.6em;
+}
+#boardAct {
+  display: flex;
+  gap: 40px;
+}
+#boardAct button {
+  font-size: 22px;
+}
+#again {
+  color: var(--cy);
+  font-weight: 600;
+}
+#lbBalance {
+  display: block;
+  margin: 0 auto 8px;
 }
 #lbStart {
   display: block;
