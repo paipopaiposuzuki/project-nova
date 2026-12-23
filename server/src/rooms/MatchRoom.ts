@@ -92,6 +92,9 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
         death: (sid, m) => this.clients.getById(sid)?.send('death', m),
         kill: (m) => this.broadcast('kill', m),
         nade: (m) => this.broadcast('nade', m),
+        mark: (to, m) => {
+          for (const sid of to) this.clients.getById(sid)?.send('mark', m);
+        },
         swing: (m) => this.broadcast('swing', m, { except: this.clients.getById(m.id) }),
         // 試合の始めに tuning.json を読み直す(変わっていれば全部屋のクライアントに配られる)
         matchStart: () => refreshTuning(),
@@ -123,6 +126,7 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
     this.onMessage('balance', (client: Client) => this.match.autoTeams(client.sessionId));
     this.onMessage('again', (client: Client) => this.match.voteAgain(client.sessionId));
     this.onMessage('teams', (client: Client) => this.match.voteTeams(client.sessionId));
+    this.onMessage('mark', (client: Client) => this.match.mark(client.sessionId, this.seen));
     this.onMessage('start', (client: Client) => this.match.startFromLobby(client.sessionId));
     this.setFixedTimestep((ctx) => this.tick(ctx.dt), SIM_RATE);
     this.onMessage('buy', (client: Client, msg: BuyMsg) => {

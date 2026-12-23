@@ -229,6 +229,42 @@ try {
     hidden && steps > 0 && shownAgain,
     `隠れている間 ${hidden}、足音 ${steps}回、見えると ${shownAgain}`,
   );
+  // 4e. 合図:見えている敵は「敵」、壁の向こうの敵は「ここ」。敵のチームには届かない
+  const middle = (p) =>
+    p.evaluate(() =>
+      document
+        .querySelector('#game canvas')
+        .dispatchEvent(new MouseEvent('mousedown', { button: 1, bubbles: true, cancelable: true })),
+    );
+  const marksOf = (p) =>
+    p.evaluate(() => [...document.querySelectorAll('#marks div')].map((e) => e.className));
+  const markAt = async (ax, az, bx, bz) => {
+    await teleport(a, ax, az);
+    await teleport(b, bx, bz);
+    await a.waitForTimeout(900);
+    await a.evaluate(
+      ([dx, dz]) => {
+        const n = window.__nova;
+        n.debug.hooks.beforeCommand = null;
+        n.player.yaw = Math.atan2(-dx, -dz);
+        n.player.pitch = Math.atan2(1 - 1.62, Math.hypot(dx, dz));
+      },
+      [bx - ax, bz - az],
+    );
+    await a.waitForTimeout(700);
+    await middle(a);
+    await a.waitForTimeout(700);
+    const [mine, theirs] = [await marksOf(a), await marksOf(b)];
+    await a.waitForTimeout(500);
+    return { mine: mine.join(), theirs: theirs.length };
+  };
+  const open = await markAt(2, 5, 2, -2);
+  const wall = await markAt(2, 5, 18, 5);
+  check(
+    '4e. 合図は、見えている敵なら「敵」、壁の向こうの敵なら「ここ」になり、敵のチームには届かない',
+    open.mine === 'enemy' && wall.mine === 'here' && open.theirs === 0 && wall.theirs === 0,
+    `見えている ${open.mine}、壁の向こう ${wall.mine}`,
+  );
   await teleport(a, 0, 5.5);
   await teleport(b, 0, -3.5);
   await a.waitForTimeout(1000);
@@ -593,6 +629,39 @@ try {
       back &&
       (await guest.isHidden('#rules')),
     `待合室 ${lobbyBack}、ゲーム中 ${inGame.rules}、戻る ${back}`,
+  );
+  // 9h. 合図:味方の画面に0.5秒以内に出て、5秒で消える。連打しても1秒に1回まで
+  await guest.evaluate(() => {
+    window.__marks = [];
+    new MutationObserver((list) => {
+      for (const r of list) {
+        for (const e of r.addedNodes) window.__marks.push(['出た', Date.now(), e.className]);
+        for (const e of r.removedNodes) window.__marks.push(['消えた', Date.now(), e.className]);
+      }
+    }).observe(document.getElementById('marks'), { childList: true });
+  });
+  if (!(await host.evaluate(() => window.__nova.G.locked))) await enterGame(host);
+  await host.evaluate(() => (window.__nova.player.pitch = -0.5));
+  await host.waitForTimeout(600);
+  const pressed = await host.evaluate(() => {
+    const press = () =>
+      document
+        .querySelector('#game canvas')
+        .dispatchEvent(new MouseEvent('mousedown', { button: 1, bubbles: true, cancelable: true }));
+    const at = Date.now();
+    press();
+    // 0.9秒の間に、さらに8回押す
+    for (let i = 1; i <= 8; i++) setTimeout(press, i * 100);
+    return at;
+  });
+  await guest.waitForTimeout(6500);
+  const log = await guest.evaluate(() => window.__marks);
+  const [shown, gone] = [log.filter((x) => x[0] === '出た'), log.filter((x) => x[0] === '消えた')];
+  const life = shown[0] && gone[0] ? gone[0][1] - shown[0][1] : NaN;
+  check(
+    '9h. 合図は味方に0.5秒以内に出て、5秒で消える。連打しても1秒に1回まで',
+    shown.length === 1 && shown[0][1] - pressed < 500 && Math.abs(life - 5000) < 400,
+    `${shown[0]?.[1] - pressed}ms で出て、${(life / 1000).toFixed(1)}秒で消えた。9回押して ${shown.length}回`,
   );
   await send(guest, 'debug:kill');
   await guest

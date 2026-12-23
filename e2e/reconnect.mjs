@@ -271,6 +271,16 @@ try {
     `倒された数 ${s3.deaths}、所持金 ${s0.money} → ${s3.money}`,
   );
 
+  // 4b. ブラウザのページが急に落ちた(閉じる処理が走らない)
+  const s4 = await seat(a);
+  await a.waitForTimeout(1200);
+  await a.goto('chrome://crash').catch(() => {});
+  a = await ca.newPage();
+  await a.goto(url);
+  await ready(a);
+  await a.waitForTimeout(500);
+  check('ページが急に落ちても、開き直すと同じ席に戻る', (await seat(a)).id === s4.id);
+
   // 5. 61秒戻らなかった人の席
   await b.waitForTimeout(Math.max(0, 55_000 - (Date.now() - closedAt)));
   const held = (await names(b)).includes('しの');

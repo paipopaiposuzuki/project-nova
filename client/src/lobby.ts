@@ -119,8 +119,9 @@ export function initEntry() {
   });
   // 開いたらすぐ、裏でサーバーを起こす。招待 URL で開いたら、起きしだい自動で入る
   const roomId = new URLSearchParams(location.search).get('room');
-  if (roomId && ROOM_ID_PATTERN.test(roomId)) void enter({ join: roomId, seat: takeSeat(roomId) });
-  else void wakeServer();
+  void wakeServer();
+  if (roomId && ROOM_ID_PATTERN.test(roomId))
+    void takeSeat(roomId).then((seat) => enter({ join: roomId, seat }));
 }
 
 /** 招待 URL。画面が静的サイトにあるときはその住所、localhost で開いているときはこのPCの LAN の IP にする */

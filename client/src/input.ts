@@ -5,6 +5,7 @@ import { closeRules, openRules } from './rules.ts';
 import { skipGuide } from './practice.ts';
 import { cv } from './render.ts';
 import { setMessage } from './screens.ts';
+import { sendMark } from './session.ts';
 import { closeSettings } from './settingsPanel.ts';
 import { G, curWeapon, player, self, sim, world } from './state.ts';
 import { clamp, settings } from './util.ts';
@@ -58,6 +59,11 @@ export function initInput() {
       G.mouseDown = true;
       // 1刻みより短いクリックでも1発は撃てるよう、次の入力まで覚えておく
       G.pend.fire = true;
+    }
+    if (e.button === 1) {
+      // 中クリックの自動スクロールを止めて、合図を出す
+      e.preventDefault();
+      sendMark();
     }
     if (e.button === 2) G.pend.scope = true;
   });

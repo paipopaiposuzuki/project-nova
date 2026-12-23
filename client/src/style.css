@@ -188,6 +188,31 @@ body.menu #hud {
 #death span {
   font-size: 15px;
 }
+/* 味方の合図 */
+#marks div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  justify-items: center;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--cy);
+  white-space: nowrap;
+  will-change: transform;
+}
+#marks div.enemy {
+  color: var(--en);
+}
+#marks i {
+  width: 10px;
+  height: 10px;
+  margin-top: 3px;
+  background: currentColor;
+  transform: rotate(45deg);
+  outline: 2px solid rgba(0, 0, 0, 0.6);
+}
 #nums {
   position: absolute;
   inset: 0;

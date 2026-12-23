@@ -6,7 +6,7 @@ export const ROOM_NAME = 'match';
  * 通信の形の番号。画面とサーバーは別々に更新されるので、食い違ったまま遊ばないように /health で比べる。
  * このファイルか server/src/rooms/MatchState.ts の形を変えたら1つ増やす(server/test/protocol.test.ts が知らせる)
  */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 
 /** 部屋の番号として受け付ける形(招待 URL の ?room=) */
 export const ROOM_ID_PATTERN = /^[\w-]{6,20}$/;
@@ -91,6 +91,17 @@ export interface DeathMsg {
 /** サーバー → 近くの人:足音(見えていない相手の足音も聞こえるように) */
 export interface StepMsg {
   x: number;
+  z: number;
+}
+
+/** サーバー → 味方だけ:合図(中クリック)。位置と種類はサーバーが決める */
+export interface MarkMsg {
+  /** 出した人の sessionId(1人の印は1つ。次を出すと移る) */
+  id: string;
+  /** 'enemy' = 見えている敵を指した / 'here' = それ以外 */
+  kind: 'enemy' | 'here';
+  x: number;
+  y: number;
   z: number;
 }
 

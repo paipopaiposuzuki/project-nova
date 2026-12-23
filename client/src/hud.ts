@@ -6,6 +6,7 @@ import {
   GRENADES,
   KNIFE,
   KNIFE_INDEX,
+  MARK,
   ROUND_TIME,
   SHOP,
   SITES,
@@ -21,6 +22,7 @@ import {
   weaponAt,
   type DeathMsg,
   type HurtMsg,
+  type MarkMsg,
   type WeaponDef,
 } from '@nova/shared';
 import { S } from './audio.ts';
@@ -114,6 +116,43 @@ function updateHurts(dt: number) {
     }
     h.el.style.transform = `rotate(${screenAngle(player.yaw, h.dir).toFixed(3)}rad)`;
     h.el.style.opacity = String(Math.min(1, (HURT_SEC - h.t) * 3));
+  }
+}
+
+/* ---------- 味方の合図 ---------- */
+const marks = new Map<string, { m: MarkMsg; el: HTMLDivElement; end: number }>();
+export function clearMarks() {
+  for (const k of marks.values()) k.el.remove();
+  marks.clear();
+}
+/** 合図が届いた:画面と地図に印を出し、音を鳴らす */
+export function showMark(m: MarkMsg) {
+  marks.get(m.id)?.el.remove();
+  const el = document.createElement('div');
+  el.className = m.kind;
+  el.append(m.kind === 'enemy' ? '敵' : 'ここ', document.createElement('i'));
+  $('marks').appendChild(el);
+  marks.set(m.id, { m, el, end: performance.now() + MARK.life * 1000 });
+  S.mark(m.kind === 'enemy');
+}
+function updateMarks() {
+  const [W, H] = [innerWidth, innerHeight];
+  for (const [id, k] of marks) {
+    if (performance.now() >= k.end) {
+      k.el.remove();
+      marks.delete(id);
+      continue;
+    }
+    const v = new THREE.Vector3(k.m.x, k.m.y, k.m.z).applyMatrix4(cam.matrixWorldInverse);
+    const behind = v.z > 0;
+    v.applyMatrix4(cam.projectionMatrix);
+    // 後ろにあるときは、左右を合わせて画面の端に出す
+    const x = behind ? (v.x < 0 ? 2 : -2) : v.x;
+    const y = behind ? 0 : v.y;
+    const px = Math.min(W - 40, Math.max(40, ((x + 1) / 2) * W));
+    const py = Math.min(H - 150, Math.max(110, ((1 - y) / 2) * H));
+    // ひし形の中心が、指した場所に来るようにする
+    k.el.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-75%)`;
   }
 }
 
@@ -223,6 +262,21 @@ export function drawMinimap() {
     g.fillRect(mx(d.x) - 7, mz(d.z) - 7, 14, 14);
   }
   g.shadowBlur = 0;
+  // 味方の合図(ひし形)
+  for (const { m } of marks.values()) {
+    const [x, z] = [mx(m.x), mz(m.z)];
+    g.beginPath();
+    g.moveTo(x, z - 11);
+    g.lineTo(x + 11, z);
+    g.lineTo(x, z + 11);
+    g.lineTo(x - 11, z);
+    g.closePath();
+    g.fillStyle = m.kind === 'enemy' ? '#ffd21f' : '#2ee6ff';
+    g.strokeStyle = '#000';
+    g.lineWidth = 4;
+    g.stroke();
+    g.fill();
+  }
   // 倒された瞬間の相手の位置(×印)
   if (killerMark && G.time < killerMark.until) {
     const [kx, kz] = [mx(killerMark.x), mz(killerMark.z)];
@@ -331,6 +385,7 @@ export function hud() {
 /** 浮かぶダメージ数字と命中表示 */
 export function updateHudFx(dt: number) {
   updateHurts(dt);
+  updateMarks();
   const W2 = innerWidth;
   const H2 = innerHeight;
   for (let i = nums.length - 1; i >= 0; i--) {

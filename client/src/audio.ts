@@ -184,6 +184,11 @@ export const S = {
       tn({ f: 1870, dur: 0.07, vol: 0.07 });
     }
   },
+  /** 合図:敵は2音、場所は1音 */
+  mark(enemy: boolean) {
+    tn({ type: 'triangle', f: enemy ? 1100 : 760, dur: 0.12, vol: 0.18 });
+    if (enemy) tn({ type: 'triangle', f: 1480, dur: 0.14, vol: 0.18, delay: 0.1 });
+  },
   /** 撃たれた:低く短い音(当てたときの高い音と区別できるように) */
   hurt() {
     nz({ type: 'lowpass', f: 700, dur: 0.09, vol: 0.5 });

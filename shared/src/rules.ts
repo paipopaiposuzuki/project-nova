@@ -26,6 +26,9 @@ export const ROUND_TIME = {
 /** 切断した人の席を残しておく秒数。この間は Bot がその人の体を動かす */
 export const SEAT_HOLD = 60;
 
+/** 合図:印が消えるまでの秒数と、次を出せるまでの秒数 */
+export const MARK = { life: 5, cooldown: 1 } as const;
+
 /** 装置まわりの距離(m) */
 export const DEVICE = {
   /** 解除できる距離 */

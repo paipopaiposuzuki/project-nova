@@ -22,6 +22,7 @@ import {
   type DeathMsg,
   type HitMsg,
   type HurtMsg,
+  type MarkMsg,
   type NadeMsg,
   type StepMsg,
   type SwingMsg,
@@ -54,11 +55,11 @@ import {
 } from './props.ts';
 import { practiceBought, practiceStep, startPractice, stopPractice, updatePractice } from './practice.ts';
 import { setMessage } from './screens.ts';
-import { saveSeat } from './seat.ts';
+import { SEAT_BEAT, dropSeat, keepSeat } from './seat.ts';
 import { serverHttpUrl } from './server.ts';
 import { entryBotLevel } from './settingsPanel.ts';
 import { S, at } from './audio.ts';
-import { showDeath, showHurt } from './hud.ts';
+import { clearMarks, showDeath, showHurt, showMark } from './hud.ts';
 import { $ } from './util.ts';
 import {
   onHitConfirm,
@@ -212,6 +213,7 @@ function updateOnline() {
   const num = world.round?.num ?? 0;
   if (num !== lastRoundNum) {
     lastRoundNum = num;
+    clearMarks();
     // 新しいラウンド:出現位置の向きにする
     if (selfState) {
       player.yaw = selfState.yaw;
@@ -353,6 +355,7 @@ export async function connect(name: string, mode: ConnectMode): Promise<ConnectR
     r.onMessage('hit', (m: HitMsg) => onHitConfirm(m));
     r.onMessage('hurt', (m: HurtMsg) => showHurt(m));
     r.onMessage('death', (m: DeathMsg) => showDeath(m));
+    r.onMessage('mark', (m: MarkMsg) => showMark(m));
     r.onMessage('kill', (m: KillMsg) => onKillMsg(m, r.sessionId));
     r.onMessage('nade', (m: NadeMsg) => presentNade(m));
     r.onMessage('swing', (m: SwingMsg) => presentRemoteSwing(m));
@@ -367,6 +370,7 @@ export async function connect(name: string, mode: ConnectMode): Promise<ConnectR
       // 自分で出たとき(4000)は知らせない
       if (code !== CloseCode.CONSENTED) setMessage('切断されました');
       history.replaceState(null, '', location.pathname);
+      dropSeat();
       if (G.locked) document.exitPointerLock();
       room = null;
       predict = null;
@@ -376,6 +380,7 @@ export async function connect(name: string, mode: ConnectMode): Promise<ConnectR
       clearRemotes();
       clearDrops();
       clearGrenades();
+      clearMarks();
       resetTuning();
       world.online = false;
       world.reconnecting = false;
@@ -392,10 +397,12 @@ export async function connect(name: string, mode: ConnectMode): Promise<ConnectR
   }
 }
 
-// ページを閉じる・読み込み直す:60秒以内なら戻れるように、席の合鍵を残す
-addEventListener('pagehide', () => {
-  if (room) saveSeat(room.roomId, room.reconnectionToken);
-});
+// 60秒以内なら席に戻れるように、合鍵を書いておく(読み込み直し・閉じて開き直し・急な終了のどれでも)
+const writeSeat = (closed: boolean) => {
+  if (room) keepSeat(room.roomId, room.reconnectionToken, closed);
+};
+setInterval(() => writeSeat(false), SEAT_BEAT);
+addEventListener('pagehide', () => writeSeat(true));
 // ブラウザが閉じる前の画面をそのまま戻したときは、通信が切れているので読み込み直す
 addEventListener('pageshow', (e) => {
   if (e.persisted) location.reload();
@@ -431,6 +438,8 @@ export const rename = (name: string) => room?.send('name', { name });
 /** 自分から部屋を出る */
 export const leaveRoom = () => void room?.leave();
 export const chooseBotLevel = (level: BotLevel) => room?.send('botLevel', { level });
+/** 合図:押したことだけを送り、位置と種類はサーバーが決める */
+export const sendMark = () => room?.send('mark');
 /** おまかせで分ける(待合室で、部屋を作った人だけ) */
 export const balance = () => room?.send('balance');
 /** 試合のあと:もう1回 / チーム替え */

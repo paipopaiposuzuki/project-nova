@@ -10,6 +10,7 @@ import {
   BULLET_BOXES,
   KNIFE,
   KNIFE_INDEX,
+  MARK,
   raycastBoxes,
   segmentThroughSmoke,
   PLAYER,
@@ -61,6 +62,7 @@ import {
   type Swing,
   type Throw,
   type KillMsg,
+  type MarkMsg,
   type MatchRecord,
   type PlayerCommand,
   type RoundEndReason,
@@ -87,6 +89,8 @@ export interface MatchHooks {
   death?(victim: string, msg: DeathMsg): void;
   /** 全員へ:撃破 */
   kill?(msg: KillMsg): void;
+  /** 味方(出した本人も)だけへ:合図 */
+  mark?(to: string[], msg: MarkMsg): void;
   /** 全員へ:投げ物の出来事 */
   nade?(msg: NadeMsg): void;
   /** 振った人以外へ:ナイフ */
@@ -233,6 +237,7 @@ export class Match {
     this.bots.delete(sid);
     this.records.delete(sid);
     this.away.delete(sid);
+    this.lastMark.delete(sid);
     this.played.delete(sid);
     if (this.founder === sid) this.founder = '';
     if (this.state.host === sid) this.passHost();
@@ -897,6 +902,56 @@ export class Match {
       });
       this.hooks.kill?.({ killer: sid, victim: vid, w, head, kn: shooter.name, vn: v.name });
     }
+  }
+
+  /* ---------------- 合図 ---------------- */
+
+  /** 最後に合図を出した時刻 */
+  private lastMark = new Map<string, number>();
+
+  /**
+   * 見ている場所に印を付けて、味方にだけ知らせる。向きはサーバーが持っている本人の視点を使う。
+   * 本人に見えている敵を指していれば「敵」。壁・煙の向こうや、盲目の間は、敵がいてもいなくても同じ「ここ」になる
+   */
+  mark(sid: string, seen: SeenFn = livePos): boolean {
+    const p = this.state.players.get(sid);
+    const phase = this.round.phase;
+    if (!p?.alive || this.away.has(sid) || (phase !== 'buy' && phase !== 'combat')) return false;
+    if (this.time - (this.lastMark.get(sid) ?? -99) < MARK.cooldown) return false;
+    const eye = this.eyeOf(p);
+    const dir = shotDirection(p.yaw + p.recY, p.pitch + p.recP);
+    // まず敵を考えずに、壁か床のどこを見ているかを決める
+    const spot = tracePellet(eye, dir, []);
+    let msg: MarkMsg | null = spot.normal && {
+      id: sid,
+      kind: 'here',
+      x: r3(eye.x + dir.x * spot.t),
+      y: r3(eye.y + dir.y * spot.t),
+      z: r3(eye.z + dir.z * spot.t),
+    };
+    if (p.blind <= 0) {
+      const enemies: ShotTarget[] = [];
+      for (const [id, o] of this.state.players) {
+        if (!o.alive || o.team === p.team) continue;
+        const v = seen(sid, o);
+        enemies.push({ id, feet: { x: v.x, y: v.y, z: v.z }, cr: v.cr });
+      }
+      const hit = tracePellet(eye, dir, enemies);
+      const at = { x: eye.x + dir.x * hit.t, y: eye.y + dir.y * hit.t, z: eye.z + dir.z * hit.t };
+      if (hit.target && lineOfSight(eye, at, this.smokes())) {
+        const feet = enemies.find((e) => e.id === hit.target!.id)!.feet;
+        msg = { id: sid, kind: 'enemy', x: r3(feet.x), y: r3(feet.y + 1), z: r3(feet.z) };
+      }
+    }
+    // 空を指していた
+    if (!msg) return false;
+    this.lastMark.set(sid, this.time);
+    const to = [...this.state.players.entries()].filter(([, o]) => !o.isBot && o.team === p.team);
+    this.hooks.mark?.(
+      to.map(([id]) => id),
+      msg,
+    );
+    return true;
   }
 
   /* ---------------- 射撃 ---------------- */
