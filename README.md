@@ -14,6 +14,7 @@
 - `docs/design.md` — 設計書(仕様の正)
 - `docs/deploy.md` — 公開の手順(Render の無料プラン)
 - `docs/tuning.md` — 武器や経済の数値を変える方法
+- `docs/simulation.md` — Bot どうしの試合で勝率などを測る方法
 - `e2e/` — 実際のブラウザでの確認
 - `reference/nova-prototype.html` — 最初の試作(1ファイル。ブラウザで開けば遊べる)
 - `docs/claude-code-prompt.md` `docs/improve-prompt.md` `docs/improve-proposal.md` — 作ったときの指示文と提案の記録

@@ -21,7 +21,8 @@
   - `players` は `@view()`。`MatchRoom.updateView` が `Match.visibleTo` で見えている人だけを各クライアントの StateView に入れる。クライアントの `room.state.players` に見えない敵はいない(テストで相手の状態を読むときは注意。人数は `round.humans` / `round.bots`)
   - 切断中の人は `isBot` が false のまま、`Match.away` に入り、`BotBrain`(standIn)が動かす。`onDrop` / `onReconnect` / `onLeave` の流れは `MatchRoom`
   - `scores`(得点表)は全員に届く。見えない敵の手がかりになるもの(位置・体力・所持金・生死)を入れない
-  - `src/game/Match.ts` 試合の進行(待合室・ラウンド・経済・装置・武器の落とす/拾う・射撃とナイフの判定・投げ物)。Colyseus から切り離してあり、テストは直接 `tick()` を回す / `src/game/Bot.ts` Bot
+  - `src/game/Match.ts` 試合の進行(待合室・ラウンド・経済・装置・武器の落とす/拾う・射撃とナイフの判定・投げ物)。Colyseus から切り離してあり、テストは直接 `tick()` を回す / `src/game/Bot.ts` Bot 1人の移動と射撃 / `src/game/BotTeam.ts` Bot のチームとしての動き(守り方・寄り・設置後の見張りと取り返し)。守りの側で `Match.botSite` を読まない
+  - `sim/` Bot どうしの試合の測定(`npm run sim`、使い方は `docs/simulation.md`)
   - `PlayerState` のフィールド名は shared の `PlayerSimState` と同じにしてある(サーバーは直接 `stepPlayer` に渡し、クライアントは同じ名前で照合する)
   - 環境変数:`COLYSEUS_LATENCY`(往復ms の遅延を模擬)、`NOVA_DEBUG=1`(テスト用の命令を許可:`debug:teleport` / `heal` / `skip`(段階を進める)/ `restart` / `nobots` / `money` / `kill`)、`NOVA_DEBUG_REWIND=1`(巻き戻し量をログに出す)、`NOVA_PUBLIC_URL`(招待 URL に使う静的サイトの住所)
 - `client/` — Vite + TypeScript + Three.js r160、`@colyseus/sdk` 0.18。試作を分割したもの
@@ -41,6 +42,7 @@
 - `npm run dev` — サーバー(ws://localhost:2567)とクライアント(http://localhost:5173)を同時に起動
 - `npm run check` — lint + 整形チェック + 型チェック + 単体テスト(コミット前に通す)
 - `npm test` / `npm run typecheck` / `npm run lint` / `npm run format`
+- `npm run sim` — Bot どうしの試合で勝率などを測る。Bot やルールの数値を変えたら、直す前と後を比べる
 - `npm run e2e` — 2クライアントの動作確認(ポート 2567 と 5173 を使う。`LATENCY=0` などで遅延を変えられる)
 - `node e2e/home.mjs` — ホーム・設定・練習場・案内・待合室の入口(`npm run e2e` の後半でも走る)
 - `node e2e/wake.mjs` — 画面とサーバーを分けた本番の形で、サーバーが眠っているところから試す(`DELAY=60` で起動までの秒数を変えられる。`client/dist` を作り直す)
