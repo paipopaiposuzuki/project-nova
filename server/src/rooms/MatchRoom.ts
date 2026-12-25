@@ -10,6 +10,7 @@ import {
   SIM_RATE,
   type BuyMsg,
   type HelloMsg,
+  type DefuseMsg,
   type StepMsg,
   STEP_HEAR_RANGE,
   type PlayerCommand,
@@ -99,6 +100,17 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
         // 試合の始めに tuning.json を読み直す(変わっていれば全部屋のクライアントに配られる)
         matchStart: () => refreshTuning(),
         size: (n) => (this.maxClients = n * 2),
+        // 解除を始めた音は、敵にも味方にも近くなら聞こえる(始めた本人にも)
+        defuse: (x, z) => {
+          for (const c of this.clients) {
+            const me = this.state.players.get(c.sessionId);
+            if (me && Math.hypot(me.x - x, me.z - z) <= STEP_HEAR_RANGE)
+              c.send('defuse', {
+                x: Math.round(x * 10) / 10,
+                z: Math.round(z * 10) / 10,
+              } satisfies DefuseMsg);
+          }
+        },
         // 足音は近くの人にだけ(見えていない相手の足音も聞こえる)
         step: (sid, x, z) => {
           for (const c of this.clients) {

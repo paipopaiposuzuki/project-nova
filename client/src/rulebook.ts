@@ -20,6 +20,7 @@ import {
   applyDamage,
   goodRanges,
   type WeaponDef,
+  defuseKept,
 } from '@nova/shared';
 
 export interface RuleSection {
@@ -84,6 +85,7 @@ function lossRewards(): string {
 
 export function ruleSections(botLevel?: keyof typeof BOT_LEVEL_NAMES): RuleSection[] {
   const { roundsToWin, halfLength } = MATCH;
+  const keep = defuseKept(ROUND_TIME.defuse);
   const shots = (n: number) => (Number.isFinite(n) ? `${n}発` : '-');
   return [
     {
@@ -101,6 +103,12 @@ export function ruleSections(botLevel?: keyof typeof BOT_LEVEL_NAMES): RuleSecti
         `購入 ${num(ROUND_TIME.buy)}秒:出現位置のまわりだけ動ける。撃てない。買えるのはこの間だけ`,
         `戦闘 ${num(ROUND_TIME.combat)}秒:倒されたら次のラウンドまで復活しない(味方の目線で観戦)`,
         `設置は${num(ROUND_TIME.plant)}秒、解除は${num(ROUND_TIME.defuse)}秒、F を押し続ける。解除は装置から${num(DEVICE.defuseRange)}m以内。離すと最初から`,
+        ...(keep
+          ? [
+              `ただし解除は、${num(keep)}秒まで進めれば、離しても次はそこから続けられる。味方が引き継いでもよい`,
+            ]
+          : []),
+        `解除を始めた音は、近くの敵にも聞こえる。離したことは伝わらないので、解除のふりで誘い出せる`,
         `設置から${num(ROUND_TIME.detonate)}秒で爆発`,
       ],
     },
@@ -186,7 +194,7 @@ export function ruleSections(botLevel?: keyof typeof BOT_LEVEL_NAMES): RuleSecti
           [
             GRENADES.flash.name,
             yen(SHOP.flash.price),
-            `投げて${num(UTILITY.flash.fuse)}秒後に光り、向いていた人を最大${num(UTILITY.flash.maxBlind)}秒見えなくする。味方と自分にも効く。${num(SHOP.flash.max)}個まで`,
+            `投げて${num(UTILITY.flash.fuse)}秒後に光り、向いていた人を最大${num(UTILITY.flash.maxBlind)}秒見えなくする。味方と自分にも効く。${UTILITY.flash.smokeClear > 0 ? `煙の中か近くで光ると、その煙が${num(UTILITY.flash.smokeClear)}秒だけ晴れる。` : ''}${num(SHOP.flash.max)}個まで`,
           ],
         ],
       },

@@ -142,3 +142,31 @@ export function segmentThroughSmoke(a: Vec3, b: Vec3, c: Vec3): boolean {
   const pz = a.z + abz * t - c.z;
   return px * px + py * py + pz * pz < r * r;
 }
+
+/** フラッシュが at で炸裂したとき、中心 c の煙が晴れるか(煙の中なら必ず。外なら、近くて間に壁がないとき) */
+export function flashClearsSmoke(at: Vec3, c: Vec3): boolean {
+  const F = UTILITY.flash;
+  if (F.smokeClear <= 0) return false;
+  const r = UTILITY.smoke.diameter / 2;
+  // 煙は床に広がるので、床すれすれの物に遮られないよう少し上を見る
+  const to = { x: c.x, y: c.y + 1, z: c.z };
+  if (Math.hypot(at.x - c.x, at.y - c.y, at.z - c.z) <= r) return true;
+  if (Math.hypot(at.x - c.x, at.y - c.y, at.z - c.z) > r + F.smokeReach) return false;
+  const d = { x: to.x - at.x, y: to.y - at.y, z: to.z - at.z };
+  const dist = Math.hypot(d.x, d.y, d.z);
+  return !raycastBoxes(at, { x: d.x / dist, y: d.y / dist, z: d.z / dist }, BULLET_BOXES, dist);
+}
+
+/** 広がった煙が視線を遮るか(晴れている間は遮らない)。Bot の視界・敵を送るか・合図・見た目がすべてこれに従う */
+export const smokeBlocks = (g: { state: string; clear: number }) => g.state === 'smoke' && g.clear <= 0;
+
+/** 晴れるとき・戻るときの、見た目が変わりきるまでの秒数 */
+const CLEAR_FADE = 0.12;
+/**
+ * 晴れている煙の見た目の濃さ(0〜1)。晴れた直後にすばやく薄くなり、視線を遮り始める瞬間(clear = 0)に元の濃さへ戻りきる。
+ * since は晴れてからの秒数
+ */
+export function clearedDensity(clear: number, since: number): number {
+  if (clear <= 0) return 1;
+  return Math.max(clamp(1 - since / CLEAR_FADE, 0, 1), clamp(1 - clear / CLEAR_FADE, 0, 1));
+}

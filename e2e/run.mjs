@@ -362,6 +362,7 @@ try {
   await send(a, 'debug:money', { money: 2000 });
   await a.waitForTimeout(500);
   await send(a, 'buy', { weapon: 'flash' });
+  await send(a, 'buy', { weapon: 'flash' });
   await send(a, 'buy', { weapon: 'smoke' });
   await a.waitForTimeout(800);
   const slots = await a.evaluate(() =>
@@ -407,6 +408,34 @@ try {
     );
   check('5f. スモークを右クリックで投げると、止まって広がる', smoke);
 
+  // 5j. 煙の近くでフラッシュが光ると、1.5秒だけ向こうの敵が届き、また届かなくなる
+  const seesB = () => a.evaluate((id) => window.__nova.debug.room.state.players.has(id), idb);
+  await a.waitForTimeout(800);
+  const before = !(await seesB());
+  await a.evaluate(() => (window.__nova.G.pend.slot = 5));
+  await a.waitForTimeout(1000);
+  await a.evaluate(() => (window.__nova.G.pend.scope = true));
+  const cleared = await a
+    .waitForFunction(
+      (id) => {
+        const s = window.__nova.debug.room.state;
+        return [...s.grenades.values()].some((g) => g.clear > 0.2) && s.players.has(id);
+      },
+      idb,
+      { timeout: 6000, polling: 20 },
+    )
+    .then(
+      () => true,
+      () => false,
+    );
+  await a.waitForTimeout(2600);
+  const afterClear = !(await seesB());
+  check(
+    '5j. 煙の近くでフラッシュが光ると、少しの間だけ向こうの敵が見え、また見えなくなる',
+    before && cleared && afterClear,
+    `前 ${before ? '見えない' : '見える'} → 光ったあと ${cleared ? '見える' : '見えない'} → ${afterClear ? '見えない' : '見える'}`,
+  );
+
   // 6. 設置と解除
   await skipTo(a, 'combat');
   const hasDev = await a.evaluate(() => window.__nova.self.hasDevice);
@@ -430,6 +459,25 @@ try {
   );
   await teleport(b, dev.x + 1, dev.z);
   await b.waitForTimeout(1000);
+  // 半分を過ぎてから離す(解除のふり)。残りは半分になり、相手には始めた音だけが届く
+  const beeps = await a.evaluate(() => window.__nova.debug.stepCount.defuse);
+  await b.keyboard.down('KeyF');
+  await b.waitForFunction(() => window.__nova.self.act > 4, null, { timeout: 10000 }).catch(() => {});
+  const keptText = await b.textContent('#actL');
+  await b.keyboard.up('KeyF');
+  await b.waitForTimeout(1000);
+  const keptHint = await b.textContent('#hint');
+  const fake = await a.evaluate(() => ({
+    act: window.__nova.self.act,
+    beeps: window.__nova.debug.stepCount.defuse,
+    status: window.__nova.debug.room.state.device.status,
+  }));
+  check(
+    '6c. 解除を半分過ぎて離すと、次は残り3.5秒から。相手には始めた音が1回だけ届く',
+    keptHint.includes('残り3.5秒') && fake.beeps === beeps + 1 && fake.act === 0 && fake.status === 'planted',
+    `途中「${keptText}」、案内「${keptHint}」、音 ${fake.beeps - beeps}回`,
+  );
+  const resumed = Date.now();
   await b.keyboard.down('KeyF');
   await b
     .waitForFunction(() => window.__nova.debug.room.state.round.phase !== 'combat', null, { timeout: 15000 })
@@ -438,8 +486,8 @@ try {
   const r3 = await round(b);
   check(
     '6b. 防衛側が近くで F を長押しすると解除して勝つ',
-    r3.winner === 'defense' && r3.reason === 'defused',
-    `${r3.winner} ${r3.reason}`,
+    r3.winner === 'defense' && r3.reason === 'defused' && Date.now() - resumed < 6000,
+    `${r3.winner} ${r3.reason}、押し直してから ${((Date.now() - resumed) / 1000).toFixed(1)}秒`,
   );
 
   // 7. 武器を捨てる・拾う

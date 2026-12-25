@@ -438,6 +438,7 @@ body.menu #hud {
   color: var(--ink);
 }
 #act .bar {
+  position: relative;
   height: 3px;
   background: rgba(255, 255, 255, 0.25);
 }
@@ -445,6 +446,14 @@ body.menu #hud {
   display: block;
   height: 100%;
   width: 0;
+  background: #fff;
+}
+/* 解除が保存される所の目印 */
+#act .bar b {
+  position: absolute;
+  top: -4px;
+  width: 2px;
+  height: 11px;
   background: #fff;
 }
 #hint {

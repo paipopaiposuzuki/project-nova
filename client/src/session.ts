@@ -24,6 +24,7 @@ import {
   type HurtMsg,
   type MarkMsg,
   type NadeMsg,
+  type DefuseMsg,
   type StepMsg,
   type SwingMsg,
   type ShopItem,
@@ -158,8 +159,8 @@ let input: ReturnType<Room['input']> | null = null;
 let lastRoundNum = -1;
 /** 最後に状態が届いた時刻(ms) */
 let lastPatch = 0;
-/** 届いた足音の数(自動テスト用) */
-const stepCount = { n: 0 };
+/** 届いた足音と、解除を始めた音の数(自動テスト用) */
+const stepCount = { n: 0, defuse: 0 };
 const remoteValue: ValueFn = (st, f) => predict!.value(st as ServerPlayer, f);
 
 function setupSelf(p: ServerPlayer, input: ReturnType<Room['input']>) {
@@ -362,6 +363,10 @@ export async function connect(name: string, mode: ConnectMode): Promise<ConnectR
     r.onMessage('step', (m: StepMsg) => {
       stepCount.n++;
       at(m, 9, () => S.step());
+    });
+    r.onMessage('defuse', (m: DefuseMsg) => {
+      stepCount.defuse++;
+      at(m, 12, () => S.defuse());
     });
     r.onMessage('hello', (m: HelloMsg) => Object.assign(world, { lan: m.lan ?? [], publicUrl: m.url ?? '' }));
     // サーバーと同じ数値で計算する(tuning.json)

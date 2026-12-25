@@ -240,6 +240,15 @@ export class BotTeam {
     if (spotter.team === 'defense') this.clue(enemy.x, enemy.z, SEEN_WEIGHT);
   }
 
+  /** 解除を始めた音。近くの攻撃側の Bot は、遅れて装置のほうを向く(ふりかどうかはわからない) */
+  onDefuse() {
+    const d = this.match.device;
+    const near = this.alive('attack').some(([, p]) => Math.hypot(p.x - d.x, p.z - d.z) <= STEP_HEAR_RANGE);
+    if (!this.lv.hear || !near) return;
+    const from = this.match.time + this.lv.callDelay;
+    this.alerts.attack = { at: { x: d.x, z: d.z }, from, until: from + ALERT };
+  }
+
   /** 守りの味方が倒された場所(撃破ログと地図で、人にもわかる) */
   onDown(p: PlayerState) {
     if (p.team === 'defense') this.clue(p.x, p.z, SEEN_WEIGHT);

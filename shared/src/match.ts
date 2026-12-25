@@ -1,6 +1,6 @@
 /** 試合の進行と経済の計算(仕様「ゲーム」「経済」)。サーバーが使い、単体テストで確かめる。 */
 import { WEAPONS, type WeaponId } from '../config/weapons.ts';
-import { BUY_ZONES, ECONOMY, MATCH, PLAYER, SHOP } from './rules.ts';
+import { BUY_ZONES, ECONOMY, MATCH, PLAYER, ROUND_TIME, SHOP } from './rules.ts';
 import type { StepOptions } from './playersim.ts';
 
 export type Side = 'attack' | 'defense';
@@ -45,6 +45,12 @@ export function roundWinner(o: {
   if (o.attackersAlive === 0 && !o.planted) return { winner: 'defense', reason: 'eliminated' };
   if (o.timeUp && !o.planted) return { winner: 'defense', reason: 'timeout' };
   return null;
+}
+
+/** 解除を act 秒まで進めて離したとき、次に再開できる秒数(半分の保存。届いていないか、無効なら0) */
+export function defuseKept(act: number): number {
+  const { defuse, defuseKeep } = ROUND_TIME;
+  return defuseKeep > 0 && defuseKeep < defuse && act >= defuseKeep ? defuseKeep : 0;
 }
 
 /** ラウンドの報酬。lossStreak は今回を含めた連敗数(勝ったら0) */

@@ -214,6 +214,20 @@ export const S = {
     tn({ f: 70, f2: 25, dur: 1.2, vol: 0.8 * k });
     nz({ type: 'highpass', f: 2500, dur: 0.08, vol: 0.4 * k });
   },
+  /** 解除を始めた(敵にも聞こえる) */
+  defuse() {
+    tn({ type: 'square', f: 620, dur: 0.05, vol: 0.1, wet: 0.2 });
+    tn({ type: 'square', f: 930, dur: 0.09, vol: 0.1, wet: 0.2, delay: 0.09 });
+    nz({ f: 2600, q: 5, dur: 0.05, vol: 0.2, delay: 0.02 });
+  },
+  /** 解除が半分まで進んだ(本人だけ) */
+  kept() {
+    tn({ type: 'triangle', f: 1320, dur: 0.12, vol: 0.09 });
+  },
+  /** フラッシュで煙が晴れた */
+  whoosh() {
+    nz({ type: 'bandpass', f: 500, f2: 1800, q: 0.8, dur: 0.35, vol: 0.35, wet: 0.2 });
+  },
   /** 解除 */
   defused() {
     tn({ type: 'triangle', f: 880, f2: 1760, dur: 0.25, vol: 0.12, wet: 0.3 });

@@ -15,6 +15,8 @@ export const ROUND_TIME = {
   /** 設置から爆発まで */
   detonate: 40,
   defuse: 7,
+  /** 解除をここまで進めると、離しても次はここから再開できる(味方も引き継げる)。0 か、defuse 以上なら無効 */
+  defuseKeep: 3.5,
   /** 設置にかかる時間(仕様になし。2026-12-21 決定) */
   plant: 4,
   /** ラウンドの結果を見せてから次へ進むまで(仕様になし) */
@@ -33,6 +35,8 @@ export const MARK = { life: 5, cooldown: 1 } as const;
 export const DEVICE = {
   /** 解除できる距離 */
   defuseRange: 1.6,
+  /** 同じ人が解除を始めた音は、この秒数に1回まで */
+  defuseSoundGap: 1,
   /** 落ちている装置を拾える距離(攻撃側が近づくと自動で拾う) */
   pickupRange: 1.4,
 } as const;
@@ -69,7 +73,16 @@ export const UTILITY = {
   /** スモーク:止まるか2秒たつと広がる */
   smoke: { diameter: 6, duration: 15, maxFuse: 2 },
   /** フラッシュ:投げて1秒後に炸裂。向いていた相手を最大2秒盲目に(味方にも効く)。full の距離までは全力、far で効かなくなる */
-  flash: { fuse: 1, maxBlind: 2, full: 15, far: 40 },
+  flash: {
+    fuse: 1,
+    maxBlind: 2,
+    full: 15,
+    far: 40,
+    /** 煙の中か近くで炸裂すると、その煙がこの秒数だけ晴れる(0 なら無効) */
+    smokeClear: 1.5,
+    /** 煙の外で炸裂しても晴れる距離(煙の端から、m)。間に壁があれば晴れない */
+    smokeReach: 2,
+  },
 } as const;
 
 /**

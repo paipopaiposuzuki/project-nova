@@ -3,8 +3,8 @@
  * 試作に装置のモデルはないので、試作の材質(GM)と光の色で小さく作った。
  */
 import * as THREE from 'three';
-import { weaponAt } from '@nova/shared';
-import { S } from './audio.ts';
+import { UTILITY, clearedDensity, weaponAt } from '@nova/shared';
+import { S, at } from './audio.ts';
 import { ringFx, sparks, sprite } from './fx.ts';
 import { cam, scene } from './render.ts';
 import { G, world, type DropView } from './state.ts';
@@ -168,6 +168,7 @@ export interface GrenadeView {
   y: number;
   z: number;
   left: number;
+  clear: number;
 }
 type PosFn = (g: GrenadeView, f: 'x' | 'y' | 'z') => number;
 
@@ -175,10 +176,12 @@ interface NadeObj {
   g: GrenadeView;
   mesh: THREE.Group;
   smoke: THREE.Group | null;
+  /** フラッシュで晴れてからの秒数と、前に見た残り秒数 */
+  since: number;
+  clear: number;
   puffs: { s: THREE.Sprite; base: THREE.Vector3; ph: number; size: number }[];
 }
 const nades = new Map<string, NadeObj>();
-const SMOKE_R = 3;
 const smokeMat = new THREE.SpriteMaterial({
   map: glow,
   color: 0x7f88a6,
@@ -191,7 +194,7 @@ export function addGrenade(id: string, g: GrenadeView) {
   const mesh = buildItem(g.kind === 'flash' ? 'flash' : 'smoke').g;
   mesh.scale.setScalar(1.4);
   scene.add(mesh);
-  nades.set(id, { g, mesh, smoke: null, puffs: [] });
+  nades.set(id, { g, mesh, smoke: null, since: 0, clear: 0, puffs: [] });
 }
 
 export function removeGrenade(id: string) {
@@ -218,6 +221,8 @@ export let cameraInSmoke = 0;
 
 export function updateGrenades(dt: number, time: number, pos: PosFn) {
   cameraInSmoke = 0;
+  // 視線の判定(サーバー)と同じ大きさ・長さで描く
+  const SMOKE_R = UTILITY.smoke.diameter / 2;
   for (const n of nades.values()) {
     const g = n.g;
     if (g.state !== 'smoke') {
@@ -247,10 +252,16 @@ export function updateGrenades(dt: number, time: number, pos: PosFn) {
       }
     }
     // 最初の1秒で広がり、最後の2秒で消える
-    const total = 15;
+    const total = UTILITY.smoke.duration;
     const age = total - g.left;
     const grow = Math.min(1, age / 1);
-    const fade = Math.min(1, g.left / 2);
+    // フラッシュで晴れている間は消し、視線を遮り始める瞬間に戻す
+    if (g.clear > n.clear + 0.05) {
+      n.since = 0;
+      at(g, 12, () => S.whoosh());
+    } else n.since += dt;
+    n.clear = g.clear;
+    const fade = Math.min(1, g.left / 2) * clearedDensity(g.clear, n.since);
     for (const p of n.puffs) {
       p.s.scale.setScalar(p.size * (0.3 + 0.7 * grow));
       p.s.position.set(

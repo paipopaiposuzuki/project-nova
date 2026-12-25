@@ -13,13 +13,16 @@ import {
   MARK,
   raycastBoxes,
   segmentThroughSmoke,
+  smokeBlocks,
   PLAYER,
   RATING_MATCHES,
   ROUND_TIME,
   SHOP,
   UTILITY,
   createGrenade,
+  defuseKept,
   flashBlindness,
+  flashClearsSmoke,
   shotDirection,
   shouldDetonate,
   stepGrenade,
@@ -100,6 +103,8 @@ export interface MatchHooks {
   matchStart?(): void;
   /** 待合室で1チームの人数が変わった */
   size?(teamSize: number): void;
+  /** 解除を始めた(装置の位置) */
+  defuse?(x: number, z: number): void;
   /** 足音(走っている人) */
   step?(sid: string, x: number, z: number): void;
 }
@@ -423,6 +428,8 @@ export class Match {
     const d = this.device;
     d.status = 'none';
     d.carrier = '';
+    this.kept = 0;
+    this.lastDefuseSound.clear();
   }
 
   private addBot(group: Group) {
@@ -657,6 +664,11 @@ export class Match {
     return rows.length > 0 && rows.every((s) => s.again);
   }
 
+  /** 解除の保存された秒数(装置に残り、守りのだれでも続けられる) */
+  private kept = 0;
+  /** その人が最後に解除を始めた音を鳴らした時刻(連打で鳴らし続けられないように) */
+  private lastDefuseSound = new Map<string, number>();
+
   private tickCombat(dt: number) {
     const d = this.device;
     let exploded = false;
@@ -681,8 +693,10 @@ export class Match {
         d.status === 'planted' &&
         Math.hypot(p.x - d.x, p.z - d.z) <= DEVICE.defuseRange
       ) {
+        if (p.actKind !== 2) this.startDefuse(sid);
         p.actKind = 2;
-        p.act += dt;
+        p.act = Math.max(p.act, this.kept) + dt;
+        this.kept = Math.max(this.kept, defuseKept(p.act));
         if (p.act >= ROUND_TIME.defuse) {
           d.status = 'defused';
           defused = true;
@@ -690,7 +704,8 @@ export class Match {
           p.actKind = 0;
         }
       } else {
-        p.act = 0;
+        // 守りの人には、保存された分を知らせておく(画面の案内に使う)
+        p.act = p.alive && p.team === 'defense' && d.status === 'planted' ? this.kept : 0;
         p.actKind = 0;
       }
     }
@@ -713,7 +728,16 @@ export class Match {
     if (res) this.endRound(res.winner, res.reason);
   }
 
+  private startDefuse(sid: string) {
+    if (this.time - (this.lastDefuseSound.get(sid) ?? -99) < DEVICE.defuseSoundGap) return;
+    this.lastDefuseSound.set(sid, this.time);
+    const d = this.device;
+    this.hooks.defuse?.(d.x, d.z);
+    this.botTeam.onDefuse();
+  }
+
   private plant(sid: string, p: PlayerState) {
+    this.kept = 0;
     const d = this.device;
     d.status = 'planted';
     d.carrier = '';
@@ -810,6 +834,7 @@ export class Match {
     for (const [id, g] of this.state.grenades) {
       if (g.state === 'smoke') {
         g.left = Math.max(0, g.left - dt);
+        g.clear = Math.max(0, g.clear - dt);
         if (g.left <= 0) this.state.grenades.delete(id);
         continue;
       }
@@ -827,6 +852,9 @@ export class Match {
         this.hooks.nade?.({ e: 'smoke', x: r3(at.x), y: r3(at.y), z: r3(at.z) });
       } else {
         this.state.grenades.delete(id);
+        // 中か近くの煙は、少しの間だけ晴れる
+        for (const s of this.state.grenades.values())
+          if (s.state === 'smoke' && flashClearsSmoke(at, s)) s.clear = UTILITY.flash.smokeClear;
         // 向いていた人を盲目にする(味方と投げた本人にも効く)
         for (const p of this.state.players.values()) {
           if (!p.alive) continue;
@@ -838,11 +866,10 @@ export class Match {
     }
   }
 
-  /** 広がっているスモークの中心 */
+  /** 視線を遮っているスモークの中心(フラッシュで晴れているものは入らない) */
   smokes(): Vec3[] {
     const out: Vec3[] = [];
-    for (const g of this.state.grenades.values())
-      if (g.state === 'smoke') out.push({ x: g.x, y: g.y, z: g.z });
+    for (const g of this.state.grenades.values()) if (smokeBlocks(g)) out.push({ x: g.x, y: g.y, z: g.z });
     return out;
   }
 

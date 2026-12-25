@@ -6,7 +6,7 @@ export const ROOM_NAME = 'match';
  * 通信の形の番号。画面とサーバーは別々に更新されるので、食い違ったまま遊ばないように /health で比べる。
  * このファイルか server/src/rooms/MatchState.ts の形を変えたら1つ増やす(server/test/protocol.test.ts が知らせる)
  */
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 
 /** 部屋の番号として受け付ける形(招待 URL の ?room=) */
 export const ROOM_ID_PATTERN = /^[\w-]{6,20}$/;
@@ -94,6 +94,12 @@ export interface StepMsg {
   z: number;
 }
 
+/** サーバー → 近くの人(敵にも):解除を始めた音。離したことは知らせない */
+export interface DefuseMsg {
+  x: number;
+  z: number;
+}
+
 /** サーバー → 味方だけ:合図(中クリック)。位置と種類はサーバーが決める */
 export interface MarkMsg {
   /** 出した人の sessionId(1人の印は1つ。次を出すと移る) */
@@ -105,7 +111,7 @@ export interface MarkMsg {
   z: number;
 }
 
-/** 足音が届く距離(m) */
+/** 足音と、解除を始めた音が届く距離(m) */
 export const STEP_HEAR_RANGE = 30;
 
 /** クライアント → サーバー:武器を買う(フェーズ2はお金なし) */

@@ -58,39 +58,43 @@
 
 ## そのほか
 
-| 項目                                                 | 初期値            | 意味                                                         |
-| ---------------------------------------------------- | ----------------- | ------------------------------------------------------------ |
-| knife.head / knife.body                              | 100 / 50          | ナイフのダメージ(仮の数値)                                   |
-| knife.rate                                           | 2                 | ナイフを振る回数(回/秒)                                      |
-| knife.range                                          | 2                 | ナイフが届く距離(m)                                          |
-| knife.swap                                           | 0.4               | ナイフへの持ち替え秒数                                       |
-| grenades.smoke.swap / grenades.flash.swap            | 0.4 / 0.4         | 投げ物への持ち替え秒数                                       |
-| grenades.throwSpeed / grenades.lobSpeed              | 17 / 8            | 左クリック / 右クリックで投げる速さ(m/s)                     |
-| match.roundsToWin                                    | 5                 | 先にこのラウンド数を取った側の勝ち                           |
-| match.halfLength                                     | 4                 | このラウンド数で攻守交代                                     |
-| round.buy / round.combat                             | 20 / 90           | 購入 / 戦闘の秒数                                            |
-| round.detonate                                       | 40                | 設置から爆発までの秒数                                       |
-| round.plant / round.defuse                           | 4 / 7             | 設置 / 解除にかかる秒数                                      |
-| round.roundEnd / round.matchEnd                      | 5 / 15            | ラウンド / 試合の結果を見せる秒数                            |
-| economy.startMoney                                   | 800               | 前半・後半の開始資金                                         |
-| economy.winReward                                    | 3000              | ラウンド勝利の報酬                                           |
-| economy.lossReward / lossStreakBonus / lossRewardMax | 1900 / 500 / 2900 | 敗北の報酬、連敗ごとの追加、上限                             |
-| economy.killReward / plantReward                     | 200 / 300         | 撃破 / 設置(攻撃側全員)の報酬                                |
-| economy.maxMoney                                     | 9000              | 所持金の上限                                                 |
-| shop.lightArmor.price / armor                        | 400 / 25          | ライトアーマー                                               |
-| shop.fullArmor.price / armor                         | 1000 / 50         | フルアーマー                                                 |
-| shop.smoke.price / max                               | 300 / 1           | スモークの値段 / 持てる数                                    |
-| shop.flash.price / max                               | 200 / 2           | フラッシュの値段 / 持てる数                                  |
-| player.maxHp / maxArmor                              | 100 / 50          | 体力 / アーマーの上限                                        |
-| player.armorAbsorb                                   | 0.5               | アーマーが引き受けるダメージの割合                           |
-| utility.smoke.diameter / duration / maxFuse          | 6 / 15 / 2        | スモークの直径(m)/ 続く秒数 / 止まらなくても広がるまでの秒数 |
-| utility.flash.fuse / maxBlind                        | 1 / 2             | フラッシュが炸裂するまで / 最大の盲目(秒)                    |
-| utility.flash.full / far                             | 15 / 40           | この距離(m)までは全力、ここで効かなくなる                    |
-| speed.run / walk / crouch                            | 6.75 / 3.7 / 2.6  | 走り / 歩き / しゃがみの速さ(m/s)                            |
-| speed.jump / gravity                                 | 7 / 20            | ジャンプの初速 / 重力                                        |
-| speed.accelGround / accelAir                         | 16 / 2.5          | 地上 / 空中での加速の強さ                                    |
-| speed.crouchRate                                     | 8                 | しゃがむ速さ                                                 |
-| device.defuseRange / pickupRange                     | 1.6 / 1.4         | 解除できる距離 / 落ちた装置を拾う距離(m)                     |
+| 項目                                                 | 初期値            | 意味                                                             |
+| ---------------------------------------------------- | ----------------- | ---------------------------------------------------------------- |
+| knife.head / knife.body                              | 100 / 50          | ナイフのダメージ(仮の数値)                                       |
+| knife.rate                                           | 2                 | ナイフを振る回数(回/秒)                                          |
+| knife.range                                          | 2                 | ナイフが届く距離(m)                                              |
+| knife.swap                                           | 0.4               | ナイフへの持ち替え秒数                                           |
+| grenades.smoke.swap / grenades.flash.swap            | 0.4 / 0.4         | 投げ物への持ち替え秒数                                           |
+| grenades.throwSpeed / grenades.lobSpeed              | 17 / 8            | 左クリック / 右クリックで投げる速さ(m/s)                         |
+| match.roundsToWin                                    | 5                 | 先にこのラウンド数を取った側の勝ち                               |
+| match.halfLength                                     | 4                 | このラウンド数で攻守交代                                         |
+| round.buy / round.combat                             | 20 / 90           | 購入 / 戦闘の秒数                                                |
+| round.detonate                                       | 40                | 設置から爆発までの秒数                                           |
+| round.plant / round.defuse                           | 4 / 7             | 設置 / 解除にかかる秒数                                          |
+| round.defuseKeep                                     | 3.5               | 解除をここまで進めると保存される秒数。0 なら無効(離すと最初から) |
+| round.roundEnd / round.matchEnd                      | 5 / 15            | ラウンド / 試合の結果を見せる秒数                                |
+| economy.startMoney                                   | 800               | 前半・後半の開始資金                                             |
+| economy.winReward                                    | 3000              | ラウンド勝利の報酬                                               |
+| economy.lossReward / lossStreakBonus / lossRewardMax | 1900 / 500 / 2900 | 敗北の報酬、連敗ごとの追加、上限                                 |
+| economy.killReward / plantReward                     | 200 / 300         | 撃破 / 設置(攻撃側全員)の報酬                                    |
+| economy.maxMoney                                     | 9000              | 所持金の上限                                                     |
+| shop.lightArmor.price / armor                        | 400 / 25          | ライトアーマー                                                   |
+| shop.fullArmor.price / armor                         | 1000 / 50         | フルアーマー                                                     |
+| shop.smoke.price / max                               | 300 / 1           | スモークの値段 / 持てる数                                        |
+| shop.flash.price / max                               | 200 / 2           | フラッシュの値段 / 持てる数                                      |
+| player.maxHp / maxArmor                              | 100 / 50          | 体力 / アーマーの上限                                            |
+| player.armorAbsorb                                   | 0.5               | アーマーが引き受けるダメージの割合                               |
+| utility.smoke.diameter / duration / maxFuse          | 6 / 15 / 2        | スモークの直径(m)/ 続く秒数 / 止まらなくても広がるまでの秒数     |
+| utility.flash.fuse / maxBlind                        | 1 / 2             | フラッシュが炸裂するまで / 最大の盲目(秒)                        |
+| utility.flash.full / far                             | 15 / 40           | この距離(m)までは全力、ここで効かなくなる                        |
+| utility.flash.smokeClear                             | 1.5               | フラッシュで煙が晴れる秒数。0 なら無効                           |
+| utility.flash.smokeReach                             | 2                 | 煙の端からこの距離(m)までの炸裂で晴れる                          |
+| speed.run / walk / crouch                            | 6.75 / 3.7 / 2.6  | 走り / 歩き / しゃがみの速さ(m/s)                                |
+| speed.jump / gravity                                 | 7 / 20            | ジャンプの初速 / 重力                                            |
+| speed.accelGround / accelAir                         | 16 / 2.5          | 地上 / 空中での加速の強さ                                        |
+| speed.crouchRate                                     | 8                 | しゃがむ速さ                                                     |
+| device.defuseSoundGap                                | 1                 | 同じ人が解除を始めた音を、次に鳴らせるまでの秒数                 |
+| device.defuseRange / pickupRange                     | 1.6 / 1.4         | 解除できる距離 / 落ちた装置を拾う距離(m)                         |
 
 ## Bot の強さ(bots.<段階>.<項目>)
 

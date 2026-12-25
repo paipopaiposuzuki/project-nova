@@ -19,6 +19,6 @@ const shape = () => {
 
 describe('通信の形の番号', () => {
   it('形を変えたら PROTOCOL を増やし、下の値も書き換える', () => {
-    expect({ PROTOCOL, shape: shape() }).toEqual({ PROTOCOL: 3, shape: 'ca09ea0785f8' });
+    expect({ PROTOCOL, shape: shape() }).toEqual({ PROTOCOL: 4, shape: '48d92cf2cdba' });
   });
 });

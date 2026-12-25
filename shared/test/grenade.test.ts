@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clearedDensity,
+  flashClearsSmoke,
   MOVE_DT,
   createGrenade,
   flashBlindness,
@@ -72,5 +74,24 @@ describe('スモーク', () => {
     const c = { x: 0, y: 1, z: 0 };
     expect(segmentThroughSmoke({ x: 0, y: 1.6, z: 10 }, { x: 0, y: 1.6, z: -10 }, c)).toBe(true);
     expect(segmentThroughSmoke({ x: 5, y: 1.6, z: 10 }, { x: 5, y: 1.6, z: -10 }, c)).toBe(false);
+  });
+});
+
+describe('フラッシュと煙', () => {
+  it('煙の中なら晴れる。外は2mまで、間に壁があれば晴れない', () => {
+    const c = { x: 4, y: 0.1, z: 10 };
+    expect(flashClearsSmoke({ x: 4, y: 1, z: 8 }, c)).toBe(true);
+    expect(flashClearsSmoke({ x: 4, y: 1, z: 14.5 }, c)).toBe(true);
+    expect(flashClearsSmoke({ x: 4, y: 1, z: 15.5 }, c)).toBe(false);
+    // 南の外周と平行な短い壁 [-6,13,1,14] をはさむ
+    const n = { x: -4, y: 0.1, z: 10.2 };
+    expect(flashClearsSmoke({ x: -4, y: 1, z: 14.5 }, n)).toBe(false);
+  });
+  it('見た目は、すぐ薄くなり、遮り始める瞬間に元の濃さへ戻りきる', () => {
+    expect(clearedDensity(0, 9)).toBe(1);
+    expect(clearedDensity(1.5, 0)).toBe(1);
+    expect(clearedDensity(1.3, 0.2)).toBe(0);
+    expect(clearedDensity(0.2, 1.3)).toBe(0);
+    expect(clearedDensity(0.001, 1.5)).toBeGreaterThan(0.95);
   });
 });

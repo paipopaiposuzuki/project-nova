@@ -17,7 +17,7 @@ export class PlayerState extends Schema implements PlayerSimState {
   @type('uint16') money = 0;
   /** 装置を持っている */
   @type('boolean') hasDevice = false;
-  /** 設置・解除を続けている秒数(actKind 1=設置、2=解除) */
+  /** 設置・解除を続けている秒数(actKind 1=設置、2=解除)。守りの人は、押していないときは解除の保存された秒数 */
   @type('float32') act = 0;
   @type('uint8') actKind = 0;
   /** 弾のぶれの乱数の種 */
@@ -122,6 +122,8 @@ export class GrenadeState extends Schema {
   @type('number') z = 0;
   /** スモークの残り秒数 */
   @type('float32') left = 0;
+  /** フラッシュで晴れている残り秒数(0 なら、いつもどおり視線を遮る) */
+  @type('float32') clear = 0;
 }
 
 /**

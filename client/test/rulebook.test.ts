@@ -13,13 +13,13 @@ describe('ルール画面の中身', () => {
   });
   it('tuning.json で変えた数値がそのまま出る', () => {
     applyTuning({
-      round: { buy: 17, combat: 83, detonate: 37, plant: 3.5, defuse: 6.5 },
+      round: { buy: 17, combat: 83, detonate: 37, plant: 3.5, defuse: 6.5, defuseKeep: 2.6 },
       match: { roundsToWin: 7, halfLength: 6 },
       economy: { startMoney: 811, winReward: 3111, killReward: 222, plantReward: 333, maxMoney: 9111 },
       weapons: { rifle: { price: 2777, head: 121, body: 31, rate: 8.5, mag: 27 } },
       shop: { fullArmor: { price: 1234, armor: 44 }, smoke: { price: 321 } },
       player: { maxHp: 140, armorAbsorb: 0.6 },
-      utility: { smoke: { diameter: 7, duration: 13 }, flash: { fuse: 1.2, maxBlind: 2.3 } },
+      utility: { smoke: { diameter: 7, duration: 13 }, flash: { fuse: 1.2, maxBlind: 2.3, smokeClear: 1.7 } },
       knife: { head: 97, body: 47, range: 1.9 },
     });
     const t = text();
@@ -29,6 +29,8 @@ describe('ルール画面の中身', () => {
       '37秒で爆発',
       '設置は3.5秒',
       '解除は6.5秒',
+      '2.6秒まで進めれば',
+      '1.7秒だけ晴れる',
       '7ラウンド取った',
       '6ラウンド終わると',
       '第13ラウンド',
@@ -55,6 +57,11 @@ describe('ルール画面の中身', () => {
     ])
       // prettier-ignore
       expect(t, s).toContain(s);
+  });
+  it('無効にした決まりは出さない', () => {
+    applyTuning({ round: { defuseKeep: 0 }, utility: { flash: { smokeClear: 0 } } });
+    expect(text()).not.toContain('続けられる');
+    expect(text()).not.toContain('晴れる');
   });
   it('減衰の距離と倍率、得意な距離も数値から出る', () => {
     expect(text()).toContain('SMGは15mを超えるとダメージが0.7倍');

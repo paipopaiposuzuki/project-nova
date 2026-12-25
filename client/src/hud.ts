@@ -15,6 +15,7 @@ import {
   WEAPONS,
   WEAPON_PICKUP_RANGE,
   ammoOf,
+  defuseKept,
   heldKind,
   horizontalSpeed,
   screenAngle,
@@ -433,6 +434,7 @@ const R = Object.fromEntries(
     'act',
     'actL',
     'actF',
+    'actK',
     'hint',
     'rend',
     'rendT',
@@ -479,6 +481,9 @@ function dropNearby(): boolean {
   return false;
 }
 
+/** 解除中に、保存される所を過ぎていたか(音を1回だけ鳴らす) */
+let wasKept = false;
+
 export function roundHud() {
   const r = world.round;
   if (!r || r.phase === 'lobby') clearDeath();
@@ -506,8 +511,19 @@ export function roundHud() {
   // 設置・解除の進み具合
   R.act!.hidden = !self.actKind;
   if (self.actKind) {
-    const total = self.actKind === 1 ? ROUND_TIME.plant : ROUND_TIME.defuse;
-    setR('actL', `${self.actKind === 1 ? '設置中' : '解除中'} ${Math.max(0, total - self.act).toFixed(1)}秒`);
+    const defusing = self.actKind === 2;
+    const total = defusing ? ROUND_TIME.defuse : ROUND_TIME.plant;
+    const kept = defusing && defuseKept(self.act) > 0;
+    setR(
+      'actL',
+      `${defusing ? '解除中' : '設置中'} ${Math.max(0, total - self.act).toFixed(1)}秒${kept ? '(保存済み)' : ''}`,
+    );
+    // 保存される所の目印
+    const keep = defusing ? defuseKept(ROUND_TIME.defuse) : 0;
+    R.actK!.hidden = !keep;
+    R.actK!.style.left = `${(keep / total) * 100}%`;
+    if (kept && !wasKept) S.kept();
+    wasKept = kept;
     R.actF!.style.width = Math.min(100, (self.act / total) * 100).toFixed(1) + '%';
   }
   // 操作の案内
@@ -527,7 +543,7 @@ export function roundHud() {
         ? '装置を A か B へ運ぶ'
         : '';
   else if (planted && self.team === 'defense' && Math.hypot(d!.x - v.x, d!.z - v.z) <= DEVICE.defuseRange)
-    hint = '<kbd>F</kbd> 長押しで解除';
+    hint = `<kbd>F</kbd> 長押しで解除${self.act > 0 ? `(残り${(ROUND_TIME.defuse - self.act).toFixed(1)}秒)` : ''}`;
   else if (dropNearby()) hint = '<kbd>E</kbd> 拾う';
   setHtml('hint', hint);
 }
