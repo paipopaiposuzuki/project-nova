@@ -16,7 +16,7 @@ import {
   type BotLevel,
   type RoundEndReason,
 } from '@nova/shared';
-import { playGame, type GameOptions, type GameRecord } from './game.ts';
+import { playGame, type GameOptions, type GameRecord, type RoundRecord } from './game.ts';
 import { gameRate, independent, mean, median, pistolEffect, roundRate, type Rate } from './stats.ts';
 
 interface Job {
@@ -59,6 +59,13 @@ const REASONS: Record<RoundEndReason, string> = {
   timeout: '時間切れ',
 };
 
+const PLANS: [string, (r: RoundRecord) => boolean][] = [
+  ['1人ずつ', (r) => r.plan === 'split'],
+  ['2人+1人、攻撃が来た側', (r) => r.plan === 'stack' && r.stackSite === r.site],
+  ['2人+1人、逆側', (r) => r.plan === 'stack' && r.stackSite !== r.site],
+  ['固まって取り返す', (r) => r.plan === 'retake'],
+];
+
 function report(level: BotLevel, games: GameRecord[]) {
   const rounds = games.flatMap((g) => g.rounds);
   const attack = roundRate(games, (r) => r.winner === 'attack');
@@ -69,6 +76,7 @@ function report(level: BotLevel, games: GameRecord[]) {
   say('攻撃側の勝率', pct(attack));
   say('  A へ / B へ', (['A', 'B'] as const).map((s) => pct(roundRate(games, (r) => r.winner === 'attack', (r) => r.site === s))).join(' / ')); // prettier-ignore
   say('終わり方', (['attack', 'defense'] as const).flatMap((s) => (Object.keys(REASONS) as RoundEndReason[]).map((k) => [s, k, roundRate(games, (r) => r.winner === s && r.reason === k)] as const)).filter(([, , v]) => v.value > 0).map(([s, k, v]) => `${s === 'attack' ? '攻' : '守'}・${REASONS[k]} ${p1(v.value)}`).join('、')); // prettier-ignore
+  for (const [name, is] of PLANS) say(`  守り方「${name}」`, pct(roundRate(games, (r) => r.winner === 'attack', is))); // prettier-ignore
   const plants = rounds.flatMap((r) => (r.plant ? [r.plant] : []));
   say('設置したラウンド', pct(planted));
   if (plants.length) {
@@ -109,6 +117,7 @@ async function main() {
       level: { type: 'string', default: BOT_LEVEL_IDS.join(',') },
       seed: { type: 'string', default: '1' },
       jobs: { type: 'string', default: String(availableParallelism()) },
+      size: { type: 'string', default: '3' },
       equal: { type: 'boolean', default: false },
       tuning: { type: 'string' },
       out: { type: 'string' },
@@ -119,6 +128,8 @@ async function main() {
   const count = Number(a.games);
   const seed = Number(a.seed);
   const jobs = Number(a.jobs);
+  const size = Number(a.size);
+  if (size !== 2 && size !== 3) throw new Error('--size は 2 か 3');
   const levels = a.level.split(',') as BotLevel[];
   if (!(count > 0) || !Number.isInteger(seed) || !(jobs > 0))
     throw new Error('--games / --seed / --jobs は数');
@@ -133,6 +144,7 @@ async function main() {
       seed: seed + i,
       level,
       equal: a.equal,
+      size,
     }));
     const parts = Array.from({ length: Math.min(jobs, count) }, (_, j): Job => ({
       tuning,
@@ -143,7 +155,11 @@ async function main() {
     all.push(...games);
   }
   if (a.out) writeFileSync(at(a.out), JSON.stringify(all));
-  const notes = [a.equal && '毎ラウンド装備をそろえた', tuned.applied.length && tuned.applied.join(' ')];
+  const notes = [
+    size === 2 && '2対2',
+    a.equal && '毎ラウンド装備をそろえた',
+    tuned.applied.length && tuned.applied.join(' '),
+  ];
   console.log(
     `\n種 ${seed}〜${seed + count - 1}、${((Date.now() - started) / 1000).toFixed(0)}秒。± は95%の誤差`,
   );
@@ -156,6 +172,6 @@ if (send) {
   process.on('message', (job: Job) => {
     applyTuning(job.tuning);
     for (const o of job.games) send(playGame(o));
-    process.disconnect();
+    process.disconnect!();
   });
 } else await main();

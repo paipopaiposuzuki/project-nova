@@ -16,12 +16,15 @@ import {
   type RoundEndReason,
   type Side,
 } from '@nova/shared';
+import type { DefensePlan } from '../src/game/BotTeam.ts';
 import { Match } from '../src/game/Match.ts';
 import { MatchState, type PlayerState } from '../src/rooms/MatchState.ts';
 
 export interface GameOptions {
   seed: number;
   level: BotLevel;
+  /** 1チームの人数(2 か 3) */
+  size?: number;
   /** 毎ラウンド、全員をライフルとフルアーマーにそろえる(経済の影響をなくして比べる) */
   equal?: boolean;
 }
@@ -34,6 +37,9 @@ export interface RoundRecord {
   group: 0 | 1;
   /** 攻撃側の Bot が向かった設置場所 */
   site: 'A' | 'B';
+  /** 守りの Bot の守り方と、2人で守った側 */
+  plan: DefensePlan;
+  stackSite: 'A' | 'B';
   /** 設置したとき:戦闘が始まってからの秒数と、生きていた人数 */
   plant?: { t: number; attack: number; defense: number };
   /** 戦闘が始まったときの装備の合計額 */
@@ -122,7 +128,7 @@ function run(o: GameOptions): GameRecord {
   let t = 0;
   const m = new Match(
     state,
-    { rng: mulberry32(o.seed), botLevel: o.level },
+    { teamSize: o.size, rng: mulberry32(o.seed), botLevel: o.level },
     { kill: (k) => kills.push({ t, victim: state.players.get(k.victim)!.team }) },
   );
   // 得点表は通信のためのもの。省くと速い
@@ -169,6 +175,8 @@ function run(o: GameOptions): GameRecord {
       reason: r.reason as RoundEndReason,
       group: r.score0 > won ? 0 : 1,
       site: m.botSite,
+      plan: m.botTeam.plan,
+      stackSite: m.botTeam.stackSite,
       plant,
       gear,
       kills,

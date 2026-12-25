@@ -77,6 +77,7 @@ import {
 } from '@nova/shared';
 import { DropState, GrenadeState, PlayerState, ScoreState, type MatchState } from '../rooms/MatchState.ts';
 import { BotBrain } from './Bot.ts';
+import { BotTeam } from './BotTeam.ts';
 
 export interface MatchHooks {
   /** 撃った人以外へ:弾道 */
@@ -166,13 +167,15 @@ export class Match {
   /** 最後に使った入力で F を押していたか */
   private useHeld = new Map<string, boolean>();
   private bots = new Map<string, BotBrain>();
+  /** Bot のチームとしての動き(守り方・寄り・設置後の役割) */
+  readonly botTeam = new BotTeam(this);
   private lossStreak: [number, number] = [0, 0];
   private dropSeq = 0;
   /** 自分で捨てた武器は少しの間自動では拾わない */
   private dropOwner = new Map<string, { sid: string; until: number }>();
   private botSeq = 0;
   time = 0;
-  /** このラウンドで攻撃側の Bot が向かう設置場所 */
+  /** このラウンドで攻撃側の Bot が向かう設置場所。守りの Bot は読まない */
   botSite: 'A' | 'B' = 'A';
   /** Bot の乱数(テストで固定できる) */
   rng: () => number;
@@ -552,6 +555,7 @@ export class Match {
     r.phase = 'buy';
     r.timeLeft = ROUND_TIME.buy;
     this.botSite = this.rng() < 0.5 ? 'A' : 'B';
+    this.botTeam.onRoundStart();
     for (const b of this.bots.values()) b.onRoundStart();
     // 段階と人数が、同じ更新で届くようにする
     this.syncScores();
@@ -616,6 +620,7 @@ export class Match {
     const r = this.round;
     this.syncScores();
     if (r.phase === 'waiting' || r.phase === 'lobby') return;
+    this.botTeam.update();
     // Bot も人と同じ入力で動かす
     for (const [sid, brain] of this.bots) {
       const p = this.state.players.get(sid);
@@ -742,6 +747,7 @@ export class Match {
       if (d > 2.3) {
         this.stepDist.set(sid, 0);
         this.hooks.step?.(sid, p.x, p.z);
+        this.botTeam.onStep(p);
       } else this.stepDist.set(sid, d);
     }
   }
@@ -996,6 +1002,7 @@ export class Match {
     p.alive = false;
     p.hp = 0;
     p.deaths++;
+    this.botTeam.onDown(p);
     p.act = 0;
     p.actKind = 0;
     const slot = p.w1 >= 0 ? 1 : p.w2 >= 0 ? 2 : 0;
@@ -1144,6 +1151,10 @@ export class Match {
   }
   entries() {
     return this.state.players.entries();
+  }
+  /** Bot が動かしている人(切断した人の代わりを含む) */
+  botEntries(): [string, PlayerState][] {
+    return [...this.state.players.entries()].filter(([id]) => this.bots.has(id));
   }
   eyeOf(p: PlayerState): Vec3 {
     return { x: p.x, y: p.y + 1.62 - 0.5 * p.cr, z: p.z };

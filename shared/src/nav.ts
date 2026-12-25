@@ -20,8 +20,11 @@ export const NAV_NODES = {
   bEnt: { x: 21, z: 21 }, b1: { x: 21, z: 8 }, b2: { x: 21, z: -3 },
   // 設置場所(装置を置く点)
   siteA: { x: -20.5, z: -11.5 }, siteB: { x: 19.5, z: -11.5 },
+  // 設置場所の中で、守る・見張るための位置
+  aHold: { x: -17.3, z: -14.5 }, aBack: { x: -20, z: -17.2 }, aWest: { x: -24.5, z: -13.2 },
+  bNorth: { x: 16, z: -14 }, bEast: { x: 23.5, z: -13.5 },
   // 防衛側(北)
-  defSpawn: { x: 0, z: -27 }, da: { x: -14, z: -27 }, da2: { x: -15, z: -17 }, db: { x: 14, z: -27 }, db2: { x: 15, z: -17 }, dc1: { x: 3.75, z: -21.5 }, dc2: { x: 3.75, z: -17.2 }, dMid: { x: 0, z: -17 }, dc3: { x: -3.75, z: -16.5 }, dc4: { x: -3.75, z: -12.8 },
+  defSpawn: { x: 0, z: -27 }, defA: { x: -7, z: -27 }, defB: { x: 7, z: -27 }, da: { x: -14, z: -27 }, da2: { x: -15, z: -17 }, db: { x: 14, z: -27 }, db2: { x: 15, z: -17 }, dc1: { x: 3.75, z: -21.5 }, dc2: { x: 3.75, z: -17.2 }, dMid: { x: 0, z: -17 }, dc3: { x: -3.75, z: -16.5 }, dc4: { x: -3.75, z: -12.8 },
 } satisfies Record<string, NavNode>;
 
 export type NavId = keyof typeof NAV_NODES;
@@ -31,8 +34,11 @@ export const NAV_EDGES: readonly (readonly [NavId, NavId])[] = [
   ['atkSpawn', 'aSouth'], ['aSouth', 'aEnt'], ['aEnt', 'a1'], ['a1', 'a2'], ['a2', 'a3'], ['a3', 'a4'], ['a4', 'a5'], ['a5', 'siteA'],
   ['atkSpawn', 'mEnt'], ['mEnt', 'mc1'], ['mc1', 'mc2'], ['mc2', 'mc3'], ['mc3', 'm1'], ['m1', 'mc4'], ['mc4', 'm2'], ['m2', 'mn'], ['mn', 'mn2'], ['mn', 'ma'], ['mn2', 'mb'],
   ['ma', 'siteA'], ['mb', 'siteB'],
+  ['siteA', 'aHold'], ['aHold', 'da2'], ['siteA', 'aBack'], ['aBack', 'da2'], ['siteA', 'aWest'],
+  ['siteB', 'bNorth'], ['bNorth', 'db2'], ['siteB', 'bEast'],
   ['atkSpawn', 'bSouth'], ['bSouth', 'bEnt'], ['bEnt', 'b1'], ['b1', 'b2'], ['b2', 'siteB'],
   ['defSpawn', 'da'], ['da', 'da2'], ['da2', 'siteA'], ['defSpawn', 'db'], ['db', 'db2'], ['db2', 'siteB'],
+  ['defSpawn', 'defA'], ['defA', 'da'], ['defSpawn', 'defB'], ['defB', 'db'],
   ['defSpawn', 'dc1'], ['dc1', 'dc2'], ['dc2', 'dMid'], ['dMid', 'dc3'], ['dc3', 'dc4'], ['dc4', 'mn'],
 ];
 
@@ -104,4 +110,10 @@ export function findPath(from: NavId, to: NavId, avoid: readonly NavId[] = []): 
   const path: NavId[] = [to];
   while (path[0] !== from) path.unshift(prev.get(path[0]!)!);
   return path;
+}
+
+/** 通過点の間を歩く距離(たどり着けなければ Infinity) */
+export function pathLength(from: NavId, to: NavId): number {
+  const p = findPath(from, to);
+  return p ? p.slice(1).reduce((s, n, i) => s + dist(NAV_NODES[p[i]!], NAV_NODES[n]), 0) : Infinity;
 }

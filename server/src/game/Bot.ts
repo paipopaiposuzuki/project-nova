@@ -1,7 +1,8 @@
 /**
  * Bot:足りない人数を埋める簡単な相手。人と同じ PlayerCommand を毎刻み作り、サーバーの判定をそのまま使う。
- * - 攻撃側:決めた設置場所へ通路を通って向かい、装置を持った Bot が設置する。設置後は装置の近くを守る
- * - 防衛側:設置場所や中央を守り、設置されたらいちばん近い Bot が解除しに行く
+ * - 攻撃側:決めた設置場所へ通路を通って向かい、装置を持った Bot が設置する。設置後は守りの来る方向を分担して見張る
+ * - 防衛側:ラウンドごとに選んだ守り方で持ち場につき、設置されたらそろって取り返す
+ * - だれがどこへ行くかは BotTeam.ts が決める
  * - 見えた敵には、反応の遅れと照準のずれをつけて撃つ。強さの数値は shared/config/bots.ts(3段階)
  */
 import {
@@ -20,10 +21,12 @@ import {
   siteAt,
   weaponAt,
   type NavId,
+  type NavNode,
   type PlayerCommand,
   type ShopItem,
 } from '@nova/shared';
 import type { PlayerState } from '../rooms/MatchState.ts';
+import type { Post } from './BotTeam.ts';
 import type { Match } from './Match.ts';
 
 const RAD = Math.PI / 180;
@@ -52,7 +55,14 @@ export class BotBrain {
   private buyAt = 0;
   private bought = false;
   private avoid: NavId[] = [];
-  private scanPh = Math.random() * 6;
+  private scanPh = 0;
+  /** 見張りで順に見る方向と、次へ移るまでの秒数 */
+  private lookAt = 0;
+  private lookT = 0;
+  /** 分担した方向を見ずに、北を見ている */
+  private careless = false;
+  /** 見張る方向(null なら、敵の来る側) */
+  private looks: readonly NavNode[] | null = null;
   private hurtBy: string | null = null;
 
   /** standIn:切断した人の代わり。本人の所持金は使わない(買い物をしない) */
@@ -61,6 +71,7 @@ export class BotBrain {
     private match: Match,
     private standIn = false,
   ) {
+    this.scanPh = this.rnd() * 6;
     if (!standIn) return;
     // 本人が向いていた方向から引き継ぐ
     this.yaw = this.me.yaw;
@@ -88,6 +99,9 @@ export class BotBrain {
     this.yaw = this.me.yaw;
     this.pitch = 0;
     this.hurtBy = null;
+    this.looks = null;
+    this.lookAt = 0;
+    this.lookT = 0;
     // 攻撃ルート:通路側か中央か
     this.avoid = this.rnd() < 0.5 ? ['ma', 'mb'] : ['a1', 'b1'];
   }
@@ -196,6 +210,7 @@ export class BotBrain {
     }
     if (!best) return null;
     this.target = best[0];
+    this.match.botTeam.onSeen(me, best[1]);
     this.hurtBy = null;
     this.lostT = 0;
     this.reactT = this.lv.reactMin + this.rnd() * this.lv.reactRange;
@@ -272,11 +287,19 @@ export class BotBrain {
   private goal(c: PlayerCommand): { x: number; z: number; node?: NavId; near?: number } | null {
     const m = this.match;
     const me = this.me;
+    const team = m.botTeam;
     const d = m.device;
-    const site = m.botSite;
-    const siteNode: NavId = site === 'A' ? 'siteA' : 'siteB';
+    const go = (p: Post, near: number) => {
+      this.looks = p.looks;
+      return { x: p.at.x, z: p.at.z, near };
+    };
+    this.looks = null;
     if (me.team === 'attack') {
-      if (d.status === 'planted') return { x: d.x, z: d.z, near: 4 };
+      if (d.status === 'planted') {
+        const w = team.watchPost(this.sid);
+        return w ? go(w, 0.8) : { x: d.x, z: d.z, near: 4 };
+      }
+      const siteNode: NavId = m.botSite === 'A' ? 'siteA' : 'siteB';
       if (me.hasDevice) {
         const n = NAV_NODES[siteNode];
         if (Math.hypot(me.x - n.x, me.z - n.z) < 0.8 && siteAt(me.x, me.z)) {
@@ -285,45 +308,23 @@ export class BotBrain {
         }
         return { ...n, node: siteNode };
       }
-      if (d.status === 'dropped' && this.closestTo(d.x, d.z, 'attack')) return { x: d.x, z: d.z };
+      if (d.status === 'dropped' && team.isPicker(this.sid)) return { x: d.x, z: d.z };
       return { ...NAV_NODES[siteNode], node: siteNode, near: 3.5 };
     }
     if (d.status === 'planted') {
-      if (this.closestTo(d.x, d.z, 'defense')) {
+      const wait = team.waitPost(this.sid, me);
+      if (wait) return go(wait, 1);
+      if (team.isDefuser(this.sid)) {
         if (Math.hypot(me.x - d.x, me.z - d.z) <= DEVICE.defuseRange * 0.8) {
           c.use = true;
           return null;
         }
         return { x: d.x, z: d.z };
       }
+      this.looks = team.threats();
       return { x: d.x, z: d.z, near: 5 };
     }
-    const holds: NavId[] = m.teamSize === 2 ? ['siteA', 'siteB'] : ['siteA', 'dMid', 'siteB'];
-    const node = holds[this.indexInTeam() % holds.length]!;
-    return { ...NAV_NODES[node], node, near: 2 };
-  }
-
-  private indexInTeam(): number {
-    let i = 0;
-    for (const [id, o] of this.match.entries()) {
-      if (id === this.sid) return i;
-      if (o.team === this.me.team) i++;
-    }
-    return i;
-  }
-
-  private closestTo(x: number, z: number, team: string): boolean {
-    let best: string | null = null;
-    let bd = Infinity;
-    for (const [id, o] of this.match.entries()) {
-      if (!o.alive || o.team !== team) continue;
-      const d = Math.hypot(o.x - x, o.z - z);
-      if (d < bd) {
-        bd = d;
-        best = id;
-      }
-    }
-    return best === this.sid;
+    return go(team.holdPost(this.sid), 1);
   }
 
   private navigate(c: PlayerCommand, dt: number) {
@@ -340,10 +341,12 @@ export class BotBrain {
     }
     // 経路:近い通過点 → 目的の通過点 → 目的の座標
     const goalNode = g.node ?? nearestNode(g.x, g.z);
-    const key = `${goalNode}`;
-    if (this.pathGoal !== key || this.path.length === 0) {
+    const avoid = me.team === 'attack' ? this.avoid : this.match.botTeam.avoidFor(this.sid);
+    const key = `${goalNode} ${g.x.toFixed(1)} ${g.z.toFixed(1)} ${avoid.join()}`;
+    // 通過点を回り終えたら、目的の座標へまっすぐ歩く(ここで引き直すと、最後の通過点との間を往復する)
+    if (this.pathGoal !== key) {
       this.pathGoal = key;
-      this.path = findPath(nearestNode(me.x, me.z), goalNode, me.team === 'attack' ? this.avoid : []) ?? [];
+      this.path = findPath(nearestNode(me.x, me.z), goalNode, avoid) ?? [];
     }
     let tx = g.x;
     let tz = g.z;
@@ -366,7 +369,7 @@ export class BotBrain {
       if (Math.hypot(me.x - this.stuckFrom.x, me.z - this.stuckFrom.z) < 0.4) {
         this.unstuckT = 0.6;
         this.strafeDir = this.rnd() < 0.5 ? -1 : 1;
-        this.path = [];
+        this.pathGoal = '';
       }
       this.stuckT = 0;
       this.stuckFrom = { x: me.x, z: me.z };
@@ -378,13 +381,30 @@ export class BotBrain {
     }
   }
 
-  /** その場で見張る:敵の来る方へ向いて少し見回す */
+  /** その場で見張る:決められた方向を順に向き、少し見回す */
   private scan(dt: number) {
     const me = this.me;
     this.scanPh += dt * 0.6;
+    this.lookT -= dt;
+    if (this.lookT <= 0) {
+      this.lookT = 1.4 + this.rnd() * 1.2;
+      this.lookAt++;
+      this.careless = me.team === 'attack' && this.rnd() >= this.lv.watch;
+    }
     // 攻撃側は北(-z、yaw=0)、防衛側は南(+z、yaw=π)から敵が来る
-    const toward = me.team === 'attack' ? 0 : Math.PI;
-    this.turnTo(toward + Math.sin(this.scanPh) * 0.7, 0, dt);
+    let toward = me.team === 'attack' ? 0 : Math.PI;
+    let swing = 0.7;
+    // 味方が敵を見つけた所、足音のしたほう、決められた方向の順に優先する
+    const team = this.match.botTeam;
+    const looks = this.looks ?? [];
+    const at = this.careless
+      ? null
+      : (team.alertFor(me.team) ?? team.noisyLook(me, looks) ?? looks[this.lookAt % looks.length] ?? null);
+    if (at && Math.hypot(at.x - me.x, at.z - me.z) > 0.5) {
+      toward = Math.atan2(-(at.x - me.x), -(at.z - me.z));
+      swing = 0.4;
+    }
+    this.turnTo(toward + Math.sin(this.scanPh) * swing, 0, dt);
   }
 }
 
