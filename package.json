@@ -19,6 +19,7 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc -p shared --noEmit && tsc -p server --noEmit && tsc -p client --noEmit",
     "test": "vitest run",
+    "sim": "npm run sim -w server --",
     "e2e": "node e2e/run.mjs && node e2e/home.mjs",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm test"
   },
