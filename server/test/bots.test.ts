@@ -86,6 +86,8 @@ describe('Bot の強さ', () => {
       expect(Math.max(state.round.score0, state.round.score1)).toBe(5);
       expect(kills).toBeGreaterThan(5);
     },
+    // 1試合に数秒かかるので、混んでいるときのために長めに待つ
+    20000,
   );
 
   it.each(BOT_LEVEL_IDS)('%s の Bot は、通過点のまわりを回り続けずに設置場所の近くまで進む', (level) => {
