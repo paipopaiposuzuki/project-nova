@@ -9,6 +9,7 @@ import {
   BOT_LEVELS,
   BULLET_BOXES,
   DEVICE,
+  HITBOX,
   NAV_NODES,
   ROUND_TIME,
   ammoOf,
@@ -24,6 +25,7 @@ import {
   type NavNode,
   type PlayerCommand,
   type ShopItem,
+  type Vec3,
 } from '@nova/shared';
 import type { PlayerState } from '../rooms/MatchState.ts';
 import type { Post } from './BotTeam.ts';
@@ -32,6 +34,15 @@ import type { Match } from './Match.ts';
 const RAD = Math.PI / 180;
 /** 横に動いてから止まるまでの時間。撃つ少し前に止まる */
 const STOP_TIME = 0.15;
+
+/** 狙う所:足元からの高さと、しゃがんだときに下がる量、照準が合ったとみなす幅(m) */
+interface AimPart {
+  y: number;
+  drop: number;
+  tol: number;
+}
+const CHEST: AimPart = { y: 1.0, drop: 0.25, tol: 0.3 };
+const HEAD: AimPart = { y: HITBOX.head.y, drop: 0.5, tol: HITBOX.head.radius };
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -167,19 +178,28 @@ export class BotBrain {
   /* ---------------- 敵を見つけて撃つ ---------------- */
 
   private canSee(t: PlayerState): boolean {
+    return this.seenPart(t) !== null;
+  }
+
+  /** 見えている所(胸を優先し、隠れていれば頭)。どちらも見えなければ null。cr は自分のしゃがみ具合 */
+  private seenPart(t: PlayerState, cr = this.me.cr): AimPart | null {
     // フラッシュで見えない間は誰も見えない
-    if (this.me.blind > 0.3) return false;
-    const e = this.match.eyeOf(this.me);
-    const tx = t.x - e.x;
-    const ty = t.y + 1.0 - 0.25 * t.cr - e.y;
-    const tz = t.z - e.z;
+    if (this.me.blind > 0.3) return null;
+    const e = this.match.eyeOf(this.me, cr);
+    return [CHEST, HEAD].find((part) => this.lineClear(e, t, part)) ?? null;
+  }
+
+  private lineClear(e: Vec3, t: PlayerState, part: AimPart): boolean {
+    const at = { x: t.x, y: t.y + part.y - part.drop * t.cr, z: t.z };
+    const tx = at.x - e.x;
+    const ty = at.y - e.y;
+    const tz = at.z - e.z;
     const dist = Math.hypot(tx, ty, tz);
     if (dist > this.lv.sight) return false;
     const d = { x: tx / dist, y: ty / dist, z: tz / dist };
     const hit = raycastBoxes(e, d, BULLET_BOXES, dist);
     if (hit && hit.t < dist - 0.2) return false;
     // スモークの向こうは見えない
-    const at = { x: t.x, y: t.y + 1.0, z: t.z };
     return !this.match.smokes().some((c) => segmentThroughSmoke(e, at, c));
   }
 
@@ -192,8 +212,8 @@ export class BotBrain {
         return t;
       }
       this.lostT += dt;
+      // 少しの間は覚えておき、また見えたらすぐ撃てる。その間も、ほかの敵は探す
       if (!t || !t.alive || this.lostT > 1) this.target = null;
-      return null;
     }
     let best: [string, PlayerState] | null = null;
     let bd = Infinity;
@@ -224,7 +244,8 @@ export class BotBrain {
     const lv = this.lv;
     const e = this.match.eyeOf(this.me);
     const tx = t.x - e.x;
-    const ty = t.y + 1.0 - 0.25 * t.cr - e.y;
+    const part = this.seenPart(t) ?? CHEST;
+    const ty = t.y + part.y - part.drop * t.cr - e.y;
     const tz = t.z - e.z;
     const dist = Math.hypot(tx, tz);
     // 照準のずれは時間とともに小さくなる
@@ -244,7 +265,7 @@ export class BotBrain {
       c.reload = true;
       return;
     }
-    const tol = Math.atan2(0.3, Math.max(1, dist)) * (w.scope ? 0.6 : 1);
+    const tol = Math.atan2(part.tol, Math.max(1, dist)) * (w.scope ? 0.6 : 1);
     const onTarget = Math.abs(wrap(yaw - this.yaw)) < tol && Math.abs(pitch - this.pitch) < tol;
     let fire = false;
     if (this.reactT <= 0 && onTarget) {
@@ -257,8 +278,8 @@ export class BotBrain {
     // 引き金を離さないと次が撃てない武器のため、交互に押す
     this.lastFire = fire;
     c.fire = fire;
-    // 遠い相手にスナイパー以外はしゃがんで撃つ
-    c.crouch = dist > 18 && !w.scope;
+    // 遠い相手にスナイパー以外はしゃがんで撃つ(しゃがむと物陰で見えなくなるなら、立ったまま)
+    c.crouch = dist > 18 && !w.scope && this.seenPart(t, 1) !== null;
     this.sidestep(c, dt, w.auto);
   }
 

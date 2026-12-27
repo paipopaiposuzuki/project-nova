@@ -38,7 +38,7 @@ export interface BotLevelDef {
   /** 買えるときにスナイパー / ショットガンを選ぶ確率(0〜1) */
   sniperChance: number;
   shotgunChance: number;
-  /** 守り方の割合:1人ずつ / 片方に2人+中央1人 / 後ろに固まって、設置後に取り返す(合計が1でなくてもよい) */
+  /** 守り方の割合:1人ずつ / 片方に2人+中央1人 / 設置場所の外で控え、設置後に取り返す(合計が1でなくてもよい) */
   holdSplit: number;
   holdStack: number;
   holdRetake: number;

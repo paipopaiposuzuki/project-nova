@@ -22,7 +22,7 @@ import type { Match } from './Match.ts';
 export type SiteId = 'A' | 'B';
 const other = (s: SiteId): SiteId => (s === 'A' ? 'B' : 'A');
 
-/** 守り方:1人ずつ / 片方に2人+中央 / 後ろに固まり、設置されてから取り返す */
+/** 守り方:1人ずつ / 片方に2人+中央 / 設置場所の外で控え、設置されてから取り返す */
 export type DefensePlan = 'split' | 'stack' | 'retake';
 export const DEFENSE_PLANS: readonly DefensePlan[] = ['split', 'stack', 'retake'];
 
@@ -43,11 +43,11 @@ const HOLD: Record<SiteId, readonly [Post, Post]> = {
 };
 /** 中央の奥で控え、わかった側へ寄る */
 const MID = post('dMid', 'dc3', 'dc1');
-/** 取り返す守り方で、設置されるまで待つ位置(出現位置の前) */
+/** 取り返す守り方で、設置されるまで待つ位置(中央の奥と、A・B の設置場所へ入る手前) */
 const BACK: readonly Post[] = [
-  { at: { x: 0, z: -26 }, looks: [NAV_NODES.dc1] },
-  { at: { x: -2.5, z: -27.5 }, looks: [NAV_NODES.da] },
-  { at: { x: 2.5, z: -27.5 }, looks: [NAV_NODES.db] },
+  MID,
+  { at: { x: -9.5, z: -26 }, looks: [NAV_NODES.da, NAV_NODES.da2] },
+  { at: { x: 9.5, z: -26 }, looks: [NAV_NODES.db, NAV_NODES.db2] },
 ];
 /** 設置後に攻撃側が分担する見張り:守りが来やすい順(北の出口・中央・攻めてきた通路)。助け合えるよう近くに立つ */
 const WATCH: Record<SiteId, readonly [Post, Post, Post]> = {

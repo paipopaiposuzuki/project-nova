@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MOVE_DT, NAV_NODES, mulberry32, type BotLevel } from '@nova/shared';
+import { MOVE_DT, NAV_NODES, mulberry32, siteAt, type BotLevel } from '@nova/shared';
 import { DEFENSE_PLANS, pickPlan, sideOfMap, watchPosts, type DefensePlan } from '../src/game/BotTeam.ts';
 import { Match } from '../src/game/Match.ts';
 import { MatchState, type PlayerState } from '../src/rooms/MatchState.ts';
@@ -67,10 +67,20 @@ describe('守りの持ち場', () => {
     expect(sides(r.defense).filter((x) => x === s)).toHaveLength(2);
     expect(sides(r.defense).filter((x) => x === null)).toHaveLength(1);
   });
-  it('固まって取り返す:設置されるまで出現位置の前で待ち、設置されたら全員で向かう', () => {
+  it('控えて取り返す:すぐに出現位置を離れ、設置場所の外で待ち、設置されたら全員で向かう', () => {
     const r = defenseRound('retake');
-    r.run(15);
-    for (const [, p] of r.defense) expect(p.z).toBeLessThan(-24);
+    const from = r.defense.map(([, p]) => ({ x: p.x, z: p.z }));
+    r.run(3);
+    r.defense.forEach(([, p], i) =>
+      expect(Math.hypot(p.x - from[i]!.x, p.z - from[i]!.z)).toBeGreaterThan(4),
+    );
+    r.run(12);
+    for (const [, p] of r.defense) expect(siteAt(p.x, p.z)).toBe('');
+    // 中央と、左右に1人ずつ
+    const xs = r.defense.map(([, p]) => p.x).sort((a, b) => a - b);
+    expect(xs[0]).toBeLessThan(-7);
+    expect(Math.abs(xs[1]!)).toBeLessThan(2);
+    expect(xs[2]).toBeGreaterThan(7);
     plantAt(r.m, 'A');
     r.run(1);
     expect(r.m.botTeam.go).toBe(false);

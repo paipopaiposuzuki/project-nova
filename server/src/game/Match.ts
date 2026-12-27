@@ -1220,7 +1220,8 @@ export class Match {
   botEntries(): [string, PlayerState][] {
     return [...this.state.players.entries()].filter(([id]) => this.bots.has(id));
   }
-  eyeOf(p: PlayerState): Vec3 {
-    return { x: p.x, y: p.y + 1.62 - 0.5 * p.cr, z: p.z };
+  /** 目の位置。cr を渡すと、そのしゃがみ具合のときの位置 */
+  eyeOf(p: PlayerState, cr = p.cr): Vec3 {
+    return { x: p.x, y: p.y + 1.62 - 0.5 * cr, z: p.z };
   }
 }

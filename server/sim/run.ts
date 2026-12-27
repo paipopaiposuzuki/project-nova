@@ -63,7 +63,7 @@ const PLANS: [string, (r: RoundRecord) => boolean][] = [
   ['1人ずつ', (r) => r.plan === 'split'],
   ['2人+1人、攻撃が来た側', (r) => r.plan === 'stack' && r.stackSite === r.site],
   ['2人+1人、逆側', (r) => r.plan === 'stack' && r.stackSite !== r.site],
-  ['固まって取り返す', (r) => r.plan === 'retake'],
+  ['控えて取り返す', (r) => r.plan === 'retake'],
 ];
 
 function report(level: BotLevel, games: GameRecord[]) {
