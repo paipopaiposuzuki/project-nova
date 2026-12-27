@@ -220,6 +220,16 @@ export const S = {
     tn({ type: 'square', f: 930, dur: 0.09, vol: 0.1, wet: 0.2, delay: 0.09 });
     nz({ f: 2600, q: 5, dur: 0.05, vol: 0.2, delay: 0.02 });
   },
+  /** 中央の端末が使えるようになった */
+  terminalReady() {
+    tn({ type: 'sine', f: 740, dur: 0.18, vol: 0.12, wet: 0.4 });
+    tn({ type: 'sine', f: 1110, dur: 0.3, vol: 0.1, wet: 0.5, delay: 0.14 });
+  },
+  /** 中央の端末の起動(全員に聞こえる)。敵が起動したときは下がる音 */
+  terminal(ally: boolean) {
+    tn({ type: 'triangle', f: ally ? 520 : 1040, f2: ally ? 1560 : 390, dur: 0.6, vol: 0.2, wet: 0.5 });
+    tn({ type: 'sine', f: ally ? 2080 : 260, dur: 0.5, vol: 0.08, wet: 0.5, delay: 0.35 });
+  },
   /** 解除が半分まで進んだ(本人だけ) */
   kept() {
     tn({ type: 'triangle', f: 1320, dur: 0.12, vol: 0.09 });

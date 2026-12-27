@@ -28,6 +28,8 @@ import {
   stepGrenade,
   siteAt,
   SPAWNS,
+  TERMINAL,
+  TERMINAL_POS,
   WEAPONS,
   WEAPON_IDS,
   WEAPON_PICKUP_RANGE,
@@ -58,6 +60,7 @@ import {
   type Group,
   type GrenadeSim,
   type DeathMsg,
+  type TerminalMsg,
   type HitMsg,
   type HurtMsg,
   type NadeMsg,
@@ -103,6 +106,8 @@ export interface MatchHooks {
   matchStart?(): void;
   /** 待合室で1チームの人数が変わった */
   size?(teamSize: number): void;
+  /** 中央の端末が起動した(チームごとに中身が違う) */
+  terminal?(to: string[], msg: TerminalMsg): void;
   /** 解除を始めた(装置の位置) */
   defuse?(x: number, z: number): void;
   /** 足音(走っている人) */
@@ -429,6 +434,8 @@ export class Match {
     d.status = 'none';
     d.carrier = '';
     this.kept = 0;
+    this.combatT = 0;
+    this.round.terminal = TERMINAL.hold > 0 ? 'closed' : '';
     this.lastDefuseSound.clear();
   }
 
@@ -664,6 +671,8 @@ export class Match {
     return rows.length > 0 && rows.every((s) => s.again);
   }
 
+  /** 戦闘が始まってからの秒数(設置で残り時間が変わっても続く) */
+  private combatT = 0;
   /** 解除の保存された秒数(装置に残り、守りのだれでも続けられる) */
   private kept = 0;
   /** その人が最後に解除を始めた音を鳴らした時刻(連打で鳴らし続けられないように) */
@@ -671,6 +680,8 @@ export class Match {
 
   private tickCombat(dt: number) {
     const d = this.device;
+    this.combatT += dt;
+    if (this.round.terminal === 'closed' && this.combatT >= TERMINAL.opens) this.round.terminal = 'ready';
     let exploded = false;
     let defused = false;
     if (d.status === 'planted') {
@@ -703,6 +714,15 @@ export class Match {
           p.act = 0;
           p.actKind = 0;
         }
+      } else if (
+        holding &&
+        this.round.terminal === 'ready' &&
+        Math.hypot(p.x - TERMINAL_POS.x, p.z - TERMINAL_POS.z) <= TERMINAL.range
+      ) {
+        // act には解除の保存された分が入っていることがあるので、始めるときに0へ戻す
+        p.act = (p.actKind === 3 ? p.act : 0) + dt;
+        p.actKind = 3;
+        if (p.act >= TERMINAL.hold) this.useTerminal(p);
       } else {
         // 守りの人には、保存された分を知らせておく(画面の案内に使う)
         p.act = p.alive && p.team === 'defense' && d.status === 'planted' ? this.kept : 0;
@@ -726,6 +746,23 @@ export class Match {
       timeUp: this.round.timeLeft <= 0,
     });
     if (res) this.endRound(res.winner, res.reason);
+  }
+
+  /** 端末の起動:今この瞬間の敵の位置を、起動したチームにだけ知らせる(倒されて観戦している味方にも) */
+  private useTerminal(p: PlayerState) {
+    this.round.terminal = 'used';
+    p.act = 0;
+    p.actKind = 0;
+    const at = [...this.state.players.values()]
+      .filter((o) => o.alive && o.team !== p.team)
+      .map((o): [number, number] => [r3(o.x), r3(o.z)]);
+    const team = (ally: boolean) =>
+      [...this.state.players.entries()]
+        .filter(([, o]) => !o.isBot && (o.team === p.team) === ally)
+        .map(([id]) => id);
+    this.hooks.terminal?.(team(true), { ally: true, at });
+    this.hooks.terminal?.(team(false), { ally: false, at: [] });
+    this.botTeam.onTerminal(p.team);
   }
 
   private startDefuse(sid: string) {

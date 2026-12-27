@@ -94,6 +94,9 @@ export function siteAt(x: number, z: number): 'A' | 'B' | '' {
   return '';
 }
 
+/** 中央の端末の位置(攻撃側も守りも、出現位置から約5秒)。体も弾も通り抜ける */
+export const TERMINAL_POS = { x: 0, z: -1 } as const;
+
 export const SPAWNS = {
   attack: { x: 0, z: 26 },
   defense: { x: 0, z: -27 },

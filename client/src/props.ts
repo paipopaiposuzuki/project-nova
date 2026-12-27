@@ -3,7 +3,7 @@
  * 試作に装置のモデルはないので、試作の材質(GM)と光の色で小さく作った。
  */
 import * as THREE from 'three';
-import { UTILITY, clearedDensity, weaponAt } from '@nova/shared';
+import { TERMINAL_POS, UTILITY, clearedDensity, weaponAt } from '@nova/shared';
 import { S, at } from './audio.ts';
 import { ringFx, sparks, sprite } from './fx.ts';
 import { cam, scene } from './render.ts';
@@ -96,6 +96,49 @@ device.add(devPL);
 device.visible = false;
 scene.add(device);
 
+/* ---------- 中央の端末(床の円盤と、低い光。体も弾も通り抜ける) ---------- */
+// 敵(黄)・味方(シアン)・設置場所(シアンと桃)・装置(橙)と見間違えないよう、緑にする
+const terminal = new THREE.Group();
+const TERM_GREEN = HDR(0.08, 1.5, 0.4);
+const termMat = () =>
+  new THREE.MeshBasicMaterial({ color: TERM_GREEN, transparent: true, side: THREE.DoubleSide });
+const termRing = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 40), termMat());
+termRing.rotation.x = -Math.PI / 2;
+termRing.position.y = 0.03;
+const termCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), termMat());
+termCore.material.wireframe = true;
+const termBase = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 0.07, 24), GM.panel);
+termBase.position.y = 0.035;
+// 使える間だけの、床から低く広がる光(遠くからでもわかるように)
+const termGlow = new THREE.Sprite(
+  new THREE.SpriteMaterial({
+    map: glow,
+    color: TERM_GREEN,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  }),
+);
+termGlow.position.y = 0.4;
+termGlow.scale.set(2.2, 1.2, 1);
+terminal.add(termRing, termCore, termBase, termGlow);
+terminal.position.set(TERMINAL_POS.x, 0, TERMINAL_POS.z);
+terminal.visible = false;
+scene.add(terminal);
+
+let lastTerminal = '';
+function updateTerminal(time: number) {
+  const st = world.round?.terminal ?? '';
+  if (st === 'ready' && lastTerminal === 'closed') at(TERMINAL_POS, 14, () => S.terminalReady());
+  lastTerminal = st;
+  terminal.visible = st !== '';
+  const ready = st === 'ready';
+  termRing.material.opacity = ready ? 0.75 + 0.2 * Math.sin(time * 3) : 0.15;
+  termCore.visible = termGlow.visible = ready;
+  termCore.position.y = 0.55 + Math.sin(time * 1.6) * 0.05;
+  termCore.rotation.y = time;
+}
+
 let lastStatus = '';
 let beepT = 0;
 
@@ -128,6 +171,7 @@ export function updateProps(dt: number, time: number) {
     e.g.position.y = e.d.y + 0.12 + Math.sin(time * 2 + e.ph) * 0.03;
     e.g.rotation.y += dt * 0.6;
   }
+  updateTerminal(time);
   const d = world.device;
   const status = d?.status ?? 'none';
   if (d && status !== lastStatus) {

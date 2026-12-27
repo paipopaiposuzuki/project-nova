@@ -10,6 +10,7 @@ import {
   MATCH,
   NAV_NODES,
   STEP_HEAR_RANGE,
+  TERMINAL_POS,
   nearestNode,
   pathLength,
   type NavId,
@@ -247,6 +248,13 @@ export class BotTeam {
     if (!this.lv.hear || !near) return;
     const from = this.match.time + this.lv.callDelay;
     this.alerts.attack = { at: { x: d.x, z: d.z }, from, until: from + ALERT };
+  }
+
+  /** 中央の端末の起動音(どこにいても聞こえる)。起動された側の Bot は、遅れて中央のほうを警戒する。Bot は端末を使わない */
+  onTerminal(user: 'attack' | 'defense') {
+    if (!this.lv.hear) return;
+    const from = this.match.time + this.lv.callDelay;
+    this.alerts[user === 'attack' ? 'defense' : 'attack'] = { at: TERMINAL_POS, from, until: from + ALERT };
   }
 
   /** 守りの味方が倒された場所(撃破ログと地図で、人にもわかる) */

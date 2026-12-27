@@ -8,7 +8,7 @@
 import { BOT_LEVELS } from '../config/bots.ts';
 import { GRENADES, KNIFE, WEAPONS } from '../config/weapons.ts';
 import { SPEED } from './movement.ts';
-import { DEVICE, ECONOMY, MATCH, PLAYER, ROUND_TIME, SHOP, UTILITY } from './rules.ts';
+import { DEVICE, ECONOMY, MATCH, PLAYER, ROUND_TIME, SHOP, TERMINAL, UTILITY } from './rules.ts';
 
 type Obj = Record<string, unknown>;
 
@@ -25,6 +25,7 @@ const TUNABLE: Record<string, Obj> = {
   utility: UTILITY as unknown as Obj,
   speed: SPEED as unknown as Obj,
   device: DEVICE as unknown as Obj,
+  terminal: TERMINAL as unknown as Obj,
   bots: BOT_LEVELS as unknown as Obj,
 };
 

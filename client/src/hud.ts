@@ -10,6 +10,8 @@ import {
   ROUND_TIME,
   SHOP,
   SITES,
+  TERMINAL,
+  TERMINAL_POS,
   siteAt,
   WALLS,
   WEAPONS,
@@ -22,6 +24,7 @@ import {
   spreadFor,
   weaponAt,
   type DeathMsg,
+  type TerminalMsg,
   type HurtMsg,
   type MarkMsg,
   type WeaponDef,
@@ -178,6 +181,22 @@ export function clearDeath() {
   killerMark = null;
 }
 
+/* ---------- 中央の端末 ---------- */
+/** 起動した瞬間の敵の位置(地図に数秒だけ出す)。次のラウンドには持ち越さない */
+let scan: { at: [number, number][]; until: number; round: number } | null = null;
+/** 端末が起動した:音と、右上の知らせ。自分のチームなら、敵の位置を地図に出す */
+export function showScan(m: TerminalMsg) {
+  S.terminal(m.ally);
+  if (m.ally) scan = { at: m.at, until: G.time + TERMINAL.show, round: world.round?.num ?? 0 };
+  const d = document.createElement('div');
+  const who = document.createElement('span');
+  who.textContent = m.ally ? '味方' : '敵';
+  who.className = m.ally ? 'al' : 'en';
+  d.append(who, m.ally ? 'が端末を起動。敵の位置を地図に表示' : 'が端末を起動。位置を知られた');
+  E.feed.prepend(d);
+  setTimeout(() => d.remove(), 4000);
+}
+
 /** 倒されたときの表示 */
 export function deathBanner() {
   E.banT.textContent = '倒されました';
@@ -278,6 +297,17 @@ export function drawMinimap() {
     g.stroke();
     g.fill();
   }
+  // 端末で見つけた敵(起動した瞬間の位置)
+  if (scan && G.time < scan.until && world.round?.num === scan.round)
+    for (const [x, z] of scan.at) {
+      g.beginPath();
+      g.arc(mx(x), mz(z), 9, 0, 7);
+      g.strokeStyle = '#000';
+      g.lineWidth = 6;
+      g.stroke();
+      g.fillStyle = '#ffd21f';
+      g.fill();
+    }
   // 倒された瞬間の相手の位置(×印)
   if (killerMark && G.time < killerMark.until) {
     const [kx, kz] = [mx(killerMark.x), mz(killerMark.z)];
@@ -481,6 +511,13 @@ function dropNearby(): boolean {
   return false;
 }
 
+const nearTerminal = (v: { x: number; z: number }) =>
+  Math.hypot(v.x - TERMINAL_POS.x, v.z - TERMINAL_POS.z) <= TERMINAL.range;
+const TERMINAL_HINT: Record<string, () => string> = {
+  ready: () => '<kbd>F</kbd> 長押しで、敵の位置を地図に出す',
+  closed: () => `端末は戦闘開始${TERMINAL.opens}秒後から使える`,
+};
+
 /** 解除中に、保存される所を過ぎていたか(音を1回だけ鳴らす) */
 let wasKept = false;
 
@@ -512,12 +549,11 @@ export function roundHud() {
   R.act!.hidden = !self.actKind;
   if (self.actKind) {
     const defusing = self.actKind === 2;
-    const total = defusing ? ROUND_TIME.defuse : ROUND_TIME.plant;
+    const scanning = self.actKind === 3;
+    const total = defusing ? ROUND_TIME.defuse : scanning ? TERMINAL.hold : ROUND_TIME.plant;
+    const doing = defusing ? '解除中' : scanning ? '起動中' : '設置中';
     const kept = defusing && defuseKept(self.act) > 0;
-    setR(
-      'actL',
-      `${defusing ? '解除中' : '設置中'} ${Math.max(0, total - self.act).toFixed(1)}秒${kept ? '(保存済み)' : ''}`,
-    );
+    setR('actL', `${doing} ${Math.max(0, total - self.act).toFixed(1)}秒${kept ? '(保存済み)' : ''}`);
     // 保存される所の目印
     const keep = defusing ? defuseKept(ROUND_TIME.defuse) : 0;
     R.actK!.hidden = !keep;
@@ -535,6 +571,8 @@ export function roundHud() {
   else if (r?.phase === 'buy') hint = '<kbd>B</kbd> 購入';
   else if (!world.online)
     hint = self.hasDevice && siteAt(v.x, v.z) && $('guide').hidden ? '<kbd>F</kbd> 長押しで設置' : '';
+  else if (r?.phase === 'combat' && TERMINAL_HINT[r.terminal] && nearTerminal(v))
+    hint = TERMINAL_HINT[r.terminal]!();
   else if (self.hasDevice && r?.phase === 'combat')
     // 装置を持っていることは、戦闘の始めの6秒だけ知らせる
     hint = siteAt(v.x, v.z)

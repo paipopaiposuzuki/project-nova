@@ -21,6 +21,7 @@ import {
   goodRanges,
   type WeaponDef,
   defuseKept,
+  TERMINAL,
 } from '@nova/shared';
 
 export interface RuleSection {
@@ -110,6 +111,11 @@ export function ruleSections(botLevel?: keyof typeof BOT_LEVEL_NAMES): RuleSecti
           : []),
         `解除を始めた音は、近くの敵にも聞こえる。離したことは伝わらないので、解除のふりで誘い出せる`,
         `設置から${num(ROUND_TIME.detonate)}秒で爆発`,
+        ...(TERMINAL.hold > 0
+          ? [
+              `中央の端末:戦闘開始${num(TERMINAL.opens)}秒後から、近くで F を${num(TERMINAL.hold)}秒押し続けると、その瞬間の敵の位置が味方の地図に${num(TERMINAL.show)}秒出る。両チーム合わせて1ラウンドに1回。起動音は全員に聞こえる`,
+            ]
+          : []),
       ],
     },
     {

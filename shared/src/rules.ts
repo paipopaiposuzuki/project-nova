@@ -41,6 +41,18 @@ export const DEVICE = {
   pickupRange: 1.4,
 } as const;
 
+/** 中央の端末(試作)。両チーム合わせて1ラウンドに1回、F を押し続けると敵の位置が味方の地図に出る */
+export const TERMINAL = {
+  /** 起動にかかる秒数(0 なら端末を置かない) */
+  hold: 3,
+  /** 戦闘が始まってから使えるようになるまでの秒数 */
+  opens: 15,
+  /** 使える距離(m) */
+  range: 1.6,
+  /** 敵の位置を地図に出しておく秒数 */
+  show: 3,
+} as const;
+
 /** 落ちている武器を拾える距離(m)。持っていない枠の武器は近づくと自動で拾い、E で持ち替えて拾う */
 export const WEAPON_PICKUP_RANGE = 1.6;
 

@@ -20,6 +20,7 @@ describe('ルール画面の中身', () => {
       shop: { fullArmor: { price: 1234, armor: 44 }, smoke: { price: 321 } },
       player: { maxHp: 140, armorAbsorb: 0.6 },
       utility: { smoke: { diameter: 7, duration: 13 }, flash: { fuse: 1.2, maxBlind: 2.3, smokeClear: 1.7 } },
+      terminal: { hold: 2.7, opens: 19, show: 4.5 },
       knife: { head: 97, body: 47, range: 1.9 },
     });
     const t = text();
@@ -30,6 +31,9 @@ describe('ルール画面の中身', () => {
       '設置は3.5秒',
       '解除は6.5秒',
       '2.6秒まで進めれば',
+      '戦闘開始19秒後',
+      'F を2.7秒',
+      '地図に4.5秒',
       '1.7秒だけ晴れる',
       '7ラウンド取った',
       '6ラウンド終わると',
@@ -59,7 +63,12 @@ describe('ルール画面の中身', () => {
       expect(t, s).toContain(s);
   });
   it('無効にした決まりは出さない', () => {
-    applyTuning({ round: { defuseKeep: 0 }, utility: { flash: { smokeClear: 0 } } });
+    applyTuning({
+      round: { defuseKeep: 0 },
+      utility: { flash: { smokeClear: 0 } },
+      terminal: { hold: 0 },
+    });
+    expect(text()).not.toContain('端末');
     expect(text()).not.toContain('続けられる');
     expect(text()).not.toContain('晴れる');
   });

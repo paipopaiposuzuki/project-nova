@@ -436,6 +436,40 @@ try {
     `前 ${before ? '見えない' : '見える'} → 光ったあと ${cleared ? '見える' : '見えない'} → ${afterClear ? '見えない' : '見える'}`,
   );
 
+  // 5k. 中央の端末:F を3秒押すと、敵の位置が自分のチームにだけ届く
+  await teleport(a, 0.5, -1);
+  await teleport(b, -20, -12);
+  await a
+    .waitForFunction(() => window.__nova.debug.room.state.round.terminal === 'ready', null, {
+      timeout: 20000,
+    })
+    .catch(() => {});
+  await a.waitForTimeout(800);
+  const termHint = await a.textContent('#hint');
+  await a.keyboard.down('KeyF');
+  await a.waitForTimeout(1200);
+  const termText = await a.textContent('#actL');
+  await a.waitForFunction(() => window.__nova.debug.stepCount.scan, null, { timeout: 6000 }).catch(() => {});
+  await a.keyboard.up('KeyF');
+  await b.waitForTimeout(400);
+  const scans = await Promise.all(
+    [a, b].map((p) =>
+      p.evaluate(() => ({
+        m: window.__nova.debug.stepCount.scan,
+        feed: document.getElementById('feed').textContent,
+      })),
+    ),
+  );
+  check(
+    '5k. 中央の端末を F で起動すると、敵の位置が自分のチームにだけ届き、全員に知らせが出る',
+    scans[0].m?.at.length === 1 &&
+      Math.hypot(scans[0].m.at[0][0] + 20, scans[0].m.at[0][1] + 12) < 0.5 &&
+      scans[0].feed.includes('味方が端末') &&
+      scans[1].m?.at.length === 0 &&
+      scans[1].feed.includes('敵が端末'),
+    `案内「${termHint}」、途中「${termText}」、味方に届いた位置 ${JSON.stringify(scans[0].m?.at)}、敵に届いた位置 ${JSON.stringify(scans[1].m?.at)}`,
+  );
+
   // 6. 設置と解除
   await skipTo(a, 'combat');
   const hasDev = await a.evaluate(() => window.__nova.self.hasDevice);

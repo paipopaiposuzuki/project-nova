@@ -25,6 +25,7 @@ import {
   type MarkMsg,
   type NadeMsg,
   type DefuseMsg,
+  type TerminalMsg,
   type StepMsg,
   type SwingMsg,
   type ShopItem,
@@ -60,7 +61,7 @@ import { SEAT_BEAT, dropSeat, keepSeat } from './seat.ts';
 import { serverHttpUrl } from './server.ts';
 import { entryBotLevel } from './settingsPanel.ts';
 import { S, at } from './audio.ts';
-import { clearMarks, showDeath, showHurt, showMark } from './hud.ts';
+import { clearMarks, showDeath, showHurt, showMark, showScan } from './hud.ts';
 import { $ } from './util.ts';
 import {
   onHitConfirm,
@@ -159,8 +160,8 @@ let input: ReturnType<Room['input']> | null = null;
 let lastRoundNum = -1;
 /** 最後に状態が届いた時刻(ms) */
 let lastPatch = 0;
-/** 届いた足音と、解除を始めた音の数(自動テスト用) */
-const stepCount = { n: 0, defuse: 0 };
+/** 届いた足音と、解除を始めた音の数、最後の端末の知らせ(自動テスト用) */
+const stepCount = { n: 0, defuse: 0, scan: null as TerminalMsg | null };
 const remoteValue: ValueFn = (st, f) => predict!.value(st as ServerPlayer, f);
 
 function setupSelf(p: ServerPlayer, input: ReturnType<Room['input']>) {
@@ -367,6 +368,10 @@ export async function connect(name: string, mode: ConnectMode): Promise<ConnectR
     r.onMessage('defuse', (m: DefuseMsg) => {
       stepCount.defuse++;
       at(m, 12, () => S.defuse());
+    });
+    r.onMessage('terminal', (m: TerminalMsg) => {
+      stepCount.scan = m;
+      showScan(m);
     });
     r.onMessage('hello', (m: HelloMsg) => Object.assign(world, { lan: m.lan ?? [], publicUrl: m.url ?? '' }));
     // サーバーと同じ数値で計算する(tuning.json)

@@ -65,6 +65,8 @@ export interface RoundView {
   teamSize: number;
   humans: number;
   bots: number;
+  /** 中央の端末:'' なし | 'closed' | 'ready' | 'used' */
+  terminal: string;
 }
 export interface DeviceView {
   status: string;

@@ -93,6 +93,9 @@
 | speed.jump / gravity                                 | 7 / 20            | ジャンプの初速 / 重力                                            |
 | speed.accelGround / accelAir                         | 16 / 2.5          | 地上 / 空中での加速の強さ                                        |
 | speed.crouchRate                                     | 8                 | しゃがむ速さ                                                     |
+| terminal.hold                                        | 3                 | 中央の端末(試作)の起動にかかる秒数。0 なら端末を置かない         |
+| terminal.opens                                       | 15                | 戦闘開始から、端末が使えるようになるまでの秒数                   |
+| terminal.range / show                                | 1.6 / 3           | 端末を使える距離(m)/ 敵の位置を地図に出す秒数                    |
 | device.defuseSoundGap                                | 1                 | 同じ人が解除を始めた音を、次に鳴らせるまでの秒数                 |
 | device.defuseRange / pickupRange                     | 1.6 / 1.4         | 解除できる距離 / 落ちた装置を拾う距離(m)                         |
 

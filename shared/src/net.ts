@@ -6,7 +6,7 @@ export const ROOM_NAME = 'match';
  * 通信の形の番号。画面とサーバーは別々に更新されるので、食い違ったまま遊ばないように /health で比べる。
  * このファイルか server/src/rooms/MatchState.ts の形を変えたら1つ増やす(server/test/protocol.test.ts が知らせる)
  */
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 
 /** 部屋の番号として受け付ける形(招待 URL の ?room=) */
 export const ROOM_ID_PATTERN = /^[\w-]{6,20}$/;
@@ -98,6 +98,14 @@ export interface StepMsg {
 export interface DefuseMsg {
   x: number;
   z: number;
+}
+
+/** サーバー → 全員:中央の端末が起動した */
+export interface TerminalMsg {
+  /** 自分のチームが起動したか */
+  ally: boolean;
+  /** 起動した瞬間の、生きている敵の位置 [x, z]。起動したチームにだけ入る(その後の動きは送らない) */
+  at: [number, number][];
 }
 
 /** サーバー → 味方だけ:合図(中クリック)。位置と種類はサーバーが決める */

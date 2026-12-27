@@ -100,6 +100,9 @@ export class MatchRoom extends Room<{ state: MatchState; input: PlayerInput }> {
         // 試合の始めに tuning.json を読み直す(変わっていれば全部屋のクライアントに配られる)
         matchStart: () => refreshTuning(),
         size: (n) => (this.maxClients = n * 2),
+        terminal: (to, m) => {
+          for (const sid of to) this.clients.getById(sid)?.send('terminal', m);
+        },
         // 解除を始めた音は、敵にも味方にも近くなら聞こえる(始めた本人にも)
         defuse: (x, z) => {
           for (const c of this.clients) {

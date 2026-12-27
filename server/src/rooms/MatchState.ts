@@ -17,7 +17,7 @@ export class PlayerState extends Schema implements PlayerSimState {
   @type('uint16') money = 0;
   /** 装置を持っている */
   @type('boolean') hasDevice = false;
-  /** 設置・解除を続けている秒数(actKind 1=設置、2=解除)。守りの人は、押していないときは解除の保存された秒数 */
+  /** 設置・解除を続けている秒数(actKind 1=設置、2=解除、3=端末の起動)。守りの人は、押していないときは解除の保存された秒数 */
   @type('float32') act = 0;
   @type('uint8') actKind = 0;
   /** 弾のぶれの乱数の種 */
@@ -85,6 +85,8 @@ export class RoundState extends Schema {
   /** 部屋にいる人と Bot の数(見えている人しか届かないので、人数はここで知らせる) */
   @type('uint8') humans = 0;
   @type('uint8') bots = 0;
+  /** 中央の端末:'' なし | 'closed' まだ使えない | 'ready' 使える | 'used' 使い終わった */
+  @type('string') terminal = '';
 }
 
 /** 装置 */
